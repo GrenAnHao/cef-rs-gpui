@@ -32,7 +32,16 @@ The workspace root package is still named `gpui-cef-poc` (currently `0.2.0`). Th
 
 The supported UI host today is [GPUI](https://gpui.rs/). The **next step** is to integrate this CEF component into [Rune](https://github.com/anomalyco/rune) (`anomalyco/rune`). That work has **not landed**. This repository does not yet include a Rune backend, example, or documented integration path. Do not expect `cargo` to build a Rune host from this tree.
 
-<!-- TODO(author): After you tag v0.2.0 and publish a GitHub Release with the existing .github/workflows/release.yml, add a Downloads section here linking the Windows x64 zip. No Release exists as of 2026-11-30, so this README does not link Releases as if they were available. -->
+### Downloads (prebuilt Windows x64)
+
+[Release v0.2.0](https://github.com/GrenAnHao/cef-rs-gpui/releases/tag/v0.2.0) is published. These archives are **Windows x64 only**.
+
+The tag-push path of [`.github/workflows/release.yml`](.github/workflows/release.yml) packages `gpui-cef-example` and `gpui-cef-component-demo` with [`scripts/package-component.ps1`](scripts/package-component.ps1). Each zip contains that script's output for one host: the host executable, `rust-cef-helper.exe`, the CEF runtime files the script copies, and `component-runtime.json`. The same workflow publishes a `.sha256` file for each zip and [`SHA256SUMS.txt`](https://github.com/GrenAnHao/cef-rs-gpui/releases/download/v0.2.0/SHA256SUMS.txt).
+
+- [`cef-rs-gpui-example-win-x64-0.2.0.zip`](https://github.com/GrenAnHao/cef-rs-gpui/releases/download/v0.2.0/cef-rs-gpui-example-win-x64-0.2.0.zip) — `gpui-cef-example` ([`.sha256`](https://github.com/GrenAnHao/cef-rs-gpui/releases/download/v0.2.0/cef-rs-gpui-example-win-x64-0.2.0.zip.sha256))
+- [`cef-rs-gpui-component-demo-win-x64-0.2.0.zip`](https://github.com/GrenAnHao/cef-rs-gpui/releases/download/v0.2.0/cef-rs-gpui-component-demo-win-x64-0.2.0.zip) — `gpui-cef-component-demo` ([`.sha256`](https://github.com/GrenAnHao/cef-rs-gpui/releases/download/v0.2.0/cef-rs-gpui-component-demo-win-x64-0.2.0.zip.sha256))
+
+Verify a download against its `.sha256` file or `SHA256SUMS.txt`. The zips include CEF/Chromium binaries, so the note in [License](#license) still applies if you redistribute them.
 
 ---
 
@@ -215,7 +224,7 @@ The `--features legacy-demo` binary (`gpui-cef-poc`, `src/main.rs`) is **depreca
 | [Validation](docs/validation.md) | Test evidence and known limitations |
 | [Changes](docs/changes.md) | `v0.2.0` / `v0.1.0` notes |
 
-CI lives in [`.github/workflows/ci.yml`](.github/workflows/ci.yml). A Release workflow exists at [`.github/workflows/release.yml`](.github/workflows/release.yml) (tag- or dispatch-driven packaging and SHA-256 archives), but **no GitHub Release has been published yet**.
+CI lives in [`.github/workflows/ci.yml`](.github/workflows/ci.yml). A Release workflow exists at [`.github/workflows/release.yml`](.github/workflows/release.yml) (tag- or dispatch-driven packaging and SHA-256 archives). [v0.2.0](https://github.com/GrenAnHao/cef-rs-gpui/releases/tag/v0.2.0) was published via the tag-push path of that workflow.
 
 ---
 
@@ -252,7 +261,16 @@ Upstream references: [tauri-apps/cef-rs](https://github.com/tauri-apps/cef-rs/tr
 
 目前支持的 UI 宿主是 [GPUI](https://gpui.rs/)。**下一步**准备把这个 CEF 组件接到 [Rune](https://github.com/anomalyco/rune)（`anomalyco/rune`）上。这项工作**尚未完成**。本仓库里还没有 Rune 后端、示例或接入文档，现在还不能从这棵代码里编出 Rune 宿主。
 
-<!-- TODO(作者)：在打上 v0.2.0 tag 并用现有 release.yml 发布 GitHub Release 之前，不要在这里放下载链接。截至 2026-11-30 还没有 Release。 -->
+### 下载（预编译 Windows x64）
+
+[Release v0.2.0](https://github.com/GrenAnHao/cef-rs-gpui/releases/tag/v0.2.0) 已发布。下列压缩包**仅适用于 Windows x64**。
+
+[`.github/workflows/release.yml`](.github/workflows/release.yml) 在推送 tag 时，用 [`scripts/package-component.ps1`](scripts/package-component.ps1) 分别打包 `gpui-cef-example` 与 `gpui-cef-component-demo`。每个 zip 内是该脚本为对应宿主写出的内容：宿主可执行文件、`rust-cef-helper.exe`、脚本复制的 CEF 运行时文件，以及 `component-runtime.json`。同一工作流还会发布每个 zip 的 `.sha256` 文件和 [`SHA256SUMS.txt`](https://github.com/GrenAnHao/cef-rs-gpui/releases/download/v0.2.0/SHA256SUMS.txt)。
+
+- [`cef-rs-gpui-example-win-x64-0.2.0.zip`](https://github.com/GrenAnHao/cef-rs-gpui/releases/download/v0.2.0/cef-rs-gpui-example-win-x64-0.2.0.zip) — `gpui-cef-example`（[`.sha256`](https://github.com/GrenAnHao/cef-rs-gpui/releases/download/v0.2.0/cef-rs-gpui-example-win-x64-0.2.0.zip.sha256)）
+- [`cef-rs-gpui-component-demo-win-x64-0.2.0.zip`](https://github.com/GrenAnHao/cef-rs-gpui/releases/download/v0.2.0/cef-rs-gpui-component-demo-win-x64-0.2.0.zip) — `gpui-cef-component-demo`（[`.sha256`](https://github.com/GrenAnHao/cef-rs-gpui/releases/download/v0.2.0/cef-rs-gpui-component-demo-win-x64-0.2.0.zip.sha256)）
+
+下载后可用对应的 `.sha256` 或 `SHA256SUMS.txt` 核对。压缩包内含 CEF/Chromium 二进制，再分发时仍适用下文 [许可](#许可) 中的说明。英文对照见 [Downloads (prebuilt Windows x64)](#downloads-prebuilt-windows-x64)。
 
 ## 为什么要做这个
 
@@ -289,4 +307,4 @@ Upstream references: [tauri-apps/cef-rs](https://github.com/tauri-apps/cef-rs/tr
 
 本仓库源码以 [MIT](LICENSE) 开源。MIT **只覆盖本项目源码**，不包括你下载、导出或随应用分发的 CEF / Chromium 运行时。若发行包含 CEF 二进制的构建，请附上 CEF/Chromium 的许可证与致谢（发行包中的 `LICENSE.txt` 以及相当于 `about:credits` 的说明），不要假定仅有 MIT 就足够。
 
-<!-- TODO(作者)：GitHub Release 发布后再在此处添加 Windows x64 预编译包链接。 -->
+Windows x64 预编译包链接见上文「当前状态与下一步」中的下载小节，以及英文 [Downloads (prebuilt Windows x64)](#downloads-prebuilt-windows-x64)。发布页：[Release v0.2.0](https://github.com/GrenAnHao/cef-rs-gpui/releases/tag/v0.2.0)。
