@@ -64,7 +64,7 @@ The **native child HWND** backend is still available when you want Chromium to p
 
 - Prefer **Offscreen** if your window has GPUI chrome over or around the page (tabs, find bar, dialogs, rounded clips, popovers). That is the default, and it is the reason this project exists.
 - Prefer **NativeChildHwnd** if the web view is a full, unmodified page region and you are fine with airspace (no GPUI drawing on top of it).
-- Use the software OSR fallback only when you cannot use D3D11 shared textures (compatibility or testing). For everyday use, the scripts default to D3D11 OSR.
+- Use the software OSR fallback only when you cannot use D3D11 shared textures (compatibility or testing). For everyday use, `scripts/run-example.ps1` and `scripts/run-bing.ps1` default to D3D11 OSR (`scripts/run.ps1` defaults to `Software`; pass `-Backend D3d11` to enable D3D11).
 
 ---
 
@@ -184,7 +184,7 @@ cargo test --locked -p rust-cef-gpui --lib
 .\scripts\check.ps1
 ```
 
-Integration and release-level scripts are listed in [docs/validation.md](docs/validation.md) and the longer "Testing" section of the previous README (now kept as internal detail in `docs/`).
+Integration and release-level scripts are documented in [docs/validation.md](docs/validation.md) and [docs/desktop-example.md](docs/desktop-example.md).
 
 ---
 
