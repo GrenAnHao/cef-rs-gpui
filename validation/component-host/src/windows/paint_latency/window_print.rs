@@ -1,7 +1,7 @@
 //! Test-only no-job print panels in the two original pressure windows.
 use super::*;
 use crate::windows::print_panel_probe::PanelCase;
-use rust_cef_gpui::{
+use cef_rs_gpui::{
     ports::{BrowserHandle, WindowBinding},
     print::{PrintOutcome, PrintPhase, PrintStatus},
     test_support::{CommandPressure, WindowPrintCut},

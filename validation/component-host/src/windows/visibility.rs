@@ -3,7 +3,7 @@
 //! Requests are one-shot, application is separately observed, Drop does nothing.
 use super::pointer_probe::PointerProbe;
 use super::*;
-use rust_cef_gpui::{
+use cef_rs_gpui::{
     contracts::SessionState,
     ports::{BrowserCommand, BrowserHandle, CommandId},
     runtime::FrameRecoveryDiagnostics,

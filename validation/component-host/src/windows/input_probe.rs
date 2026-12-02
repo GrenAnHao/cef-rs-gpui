@@ -6,7 +6,7 @@
 //! Never install PointerProbe on either HWND as well.
 #![cfg(all(target_os = "windows", target_arch = "x86_64"))]
 
-use rust_cef_gpui::{InputSnapshot, ports::BrowserHandle};
+use cef_rs_gpui::{InputSnapshot, ports::BrowserHandle};
 use std::{
     cell::{Cell, RefCell},
     marker::PhantomData,

@@ -2,12 +2,12 @@
 //! No input/IME/minimize or automatic SetVisible policy; no foreground workaround.
 use super::pointer_probe::{PointerProbe, WindowInfo};
 use super::*;
-use gpui::{AnyWindowHandle, point};
-use rust_cef_gpui::{
+use cef_rs_gpui::{
     UiComposition,
     contracts::SessionState,
     ports::{BrowserCommand, BrowserHandle},
 };
+use gpui::{AnyWindowHandle, point};
 use std::num::NonZeroUsize;
 const PEER: &str = "GPUI-CEF animation peer";
 const WAIT: Duration = Duration::from_secs(20);
@@ -426,7 +426,7 @@ async fn inner(
         let e = CefBrowser::new(attachment, w, app)?;
         host.browser = Some(e.clone());
         app.notify();
-        Ok::<_, rust_cef_gpui::ViewError>(e)
+        Ok::<_, cef_rs_gpui::ViewError>(e)
     })?
     .map_err(|e| format!("animation View: {e:?}"))?;
     update(r.cx, root, |_, w, app| {

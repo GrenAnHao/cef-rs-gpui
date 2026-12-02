@@ -13,13 +13,13 @@ mod ime_observe;
 
 use super::input_probe::{Event, InputProbe, Trace, WindowFacts};
 use super::*;
-use gpui::{AnyWindowHandle, point};
-use rust_cef_gpui::{
+use cef_rs_gpui::{
     CefBrowser, InputSnapshot, NativeKeyboardDiagnostics, NativeKeyboardServices, UiComposition,
     ViewError,
     contracts::{BrowserConfig, SessionState, Viewport},
     ports::OwnedFrame,
 };
+use gpui::{AnyWindowHandle, point};
 use std::num::NonZeroUsize;
 
 const PEER_TITLE: &str = "GPUI-CEF input peer";
@@ -186,7 +186,7 @@ fn native_keyboard_json(d: &NativeKeyboardDiagnostics) -> String {
         ),
     ])
 }
-fn callbacks_json(diag: &rust_cef_gpui::ViewDiagnostics) -> String {
+fn callbacks_json(diag: &cef_rs_gpui::ViewDiagnostics) -> String {
     let c = &diag.input.callbacks;
     object(vec![
         ("key_down_entered", c.key_down_entered.to_string()),

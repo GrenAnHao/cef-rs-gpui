@@ -43,13 +43,13 @@ try {
     $cargoArgs = @('build', '--locked', '--target', $PocTarget)
     if ($Release) { $cargoArgs += '--release' }
 
-    Write-Host 'Building bing_cn example and rust-cef-helper...'
-    Invoke-Checked 'cargo' ($cargoArgs + @('-p', 'gpui-cef-poc', '--example', 'bing_cn'))
-    Invoke-Checked 'cargo' ($cargoArgs + @('-p', 'rust-cef-helper', '--bin', 'rust-cef-helper'))
+    Write-Host 'Building bing_cn example and cef-rs-helper...'
+    Invoke-Checked 'cargo' ($cargoArgs + @('-p', 'cef-rs-gpui-examples', '--example', 'bing_cn'))
+    Invoke-Checked 'cargo' ($cargoArgs + @('-p', 'cef-rs-helper', '--bin', 'cef-rs-helper'))
 
     $binDir = Join-Path $target "$PocTarget\$profile"
     $hostExe = Join-Path $binDir 'examples\bing_cn.exe'
-    $helperExe = Join-Path $binDir 'rust-cef-helper.exe'
+    $helperExe = Join-Path $binDir 'cef-rs-helper.exe'
     $bundleDir = Join-Path (Resolve-ComponentBundlesRoot '') "bing-cn-example-$profile"
 
     $packed = & (Join-Path $PSScriptRoot 'package-component.ps1') `
@@ -69,7 +69,7 @@ try {
         '--mode', $Mode,
         '--backend', $Backend,
         '--bundle', $packed,
-        '--helper', (Join-Path $packed 'rust-cef-helper.exe'),
+        '--helper', (Join-Path $packed 'cef-rs-helper.exe'),
         '--cache-root', $cacheRoot
     )
     if ($NativeHwnd) { $cliArgs += '--native-hwnd' }

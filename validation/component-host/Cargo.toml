@@ -14,12 +14,12 @@ required-features = ["file-drag-events"]
 
 [features]
 # Opt-in validation build: forwards to the component's test-only probe surface.
-validation = ["rust-cef-gpui/validation"]
+validation = ["cef-rs-gpui/validation"]
 # Explicit fixture only; ordinary validation/All does not build or run it.
 file-drag-events = ["validation"]
 
 [dependencies]
-rust-cef-gpui = { path = "../../crates/rust-cef-gpui" }
+cef-rs-gpui = { path = "../../adapters/gpui" }
 gpui = { version = "=0.3.12", package = "gpui-pre", default-features = false, features = ["windows-manifest"] }
 gpui_platform = { version = "=0.3.12", package = "gpui-pre-platform" }
 

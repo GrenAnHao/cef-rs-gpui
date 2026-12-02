@@ -103,8 +103,8 @@ def audit(evidence, root):
         announced = [int(match[1]) for line in lines if (match := RUNNING_COUNT.fullmatch(line))]
         require(announced == [count] and sum(bool(TEST_PASSED.fullmatch(line)) for line in lines) == count,
                 f"test listing and result count differ for {key}")
-        if key.endswith(("|lib|gpui_cef_poc", "|bin|gpui-cef-poc", "|bin|gpui-cef-component-demo")):
-            require(count > 0, f"empty root test program: {key}")
+        if key.endswith(("|lib|cef_rs_gpui_examples", "|bin|gpui-cef-poc", "|bin|gpui-cef-component-demo")):
+            require(count > 0, f"empty examples test program: {key}")
         executed.append(dict(key=key, kind=kind, passed=count, failed=0, ignored=0, filtered=0))
 
     return dict(harnesses=sum(expected.values()), doctest_groups=sum(libraries.values()),

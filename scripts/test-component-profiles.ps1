@@ -33,7 +33,7 @@ try {
     Push-Location $PocRoot
     try {
         $ErrorActionPreference = 'Continue'
-        $build = @(& cargo build --locked --target $PocTarget -p rust-cef-runtime -p rust-cef-helper --features rust-cef-runtime/test-support --bin profile-probe --bin profile-restart-probe --bin rust-cef-helper --message-format=json-render-diagnostics 2>&1 | Tee-Object -FilePath (Join-Path $run 'build.log') | ForEach-Object { Write-Host $_; $_ })
+        $build = @(& cargo build --locked --target $PocTarget -p cef-rs-runtime -p cef-rs-helper --features cef-rs-runtime/test-support --bin profile-probe --bin profile-restart-probe --bin cef-rs-helper --message-format=json-render-diagnostics 2>&1 | Tee-Object -FilePath (Join-Path $run 'build.log') | ForEach-Object { Write-Host $_; $_ })
         $buildExit = $LASTEXITCODE
         $ErrorActionPreference = 'Stop'
         if ($buildExit -ne 0) { throw "Cargo build failed: $buildExit" }
@@ -41,7 +41,7 @@ try {
     $messages = @()
     foreach ($line in $build) { if ($line -is [string] -and $line.StartsWith('{')) { $messages += ($line | ConvertFrom-Json) } }
     $probeArtifact = Get-ProfileArtifact $messages 'profile-probe'
-    $helperArtifact = Get-ProfileArtifact $messages 'rust-cef-helper'
+    $helperArtifact = Get-ProfileArtifact $messages 'cef-rs-helper'
     $bundle = Join-Path $run ([string][char]0x53d1 + [char]0x884c + ' Profiles bundle with spaces')
     & (Join-Path $PSScriptRoot 'package-component.ps1') -HostExecutable $probeArtifact -HelperExecutable $helperArtifact -CefPath $cef -OutputDirectory $bundle -HostBuildVersion 'profile-probe-test-support'
     $probeFile = Join-Path $bundle ([IO.Path]::GetFileName($probeArtifact))

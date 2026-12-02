@@ -10,7 +10,7 @@ pub(super) mod window_pressure;
 pub(super) mod window_print;
 pub(super) mod window_source;
 pub(super) mod windows_pair;
-use rust_cef_gpui::{
+use cef_rs_gpui::{
     UiComposition,
     contracts::SessionState,
     test_support::{
@@ -191,9 +191,9 @@ pub(super) async fn body(
     let handle =
         s.rt.create_browser(BrowserConfig {
             initial_url: if options.timing_window_source_pressure {
-                rust_cef_gpui::test_support::PRESSURE_SOURCE_FIXTURE_URL
+                cef_rs_gpui::test_support::PRESSURE_SOURCE_FIXTURE_URL
             } else if options.timing_window_pressure {
-                rust_cef_gpui::test_support::PRESSURE_FIXTURE_URL
+                cef_rs_gpui::test_support::PRESSURE_FIXTURE_URL
             } else {
                 URL
             }
@@ -374,7 +374,7 @@ pub(super) async fn body(
             None
         };
         if options.timing_extra_flush_fault {
-            use rust_cef_gpui::runtime::CookieFlushStatus;
+            use cef_rs_gpui::runtime::CookieFlushStatus;
             // Deliberate independent default-Memory flush. Unlike the
             // original named B ticket its completion is not held.
             let extra =

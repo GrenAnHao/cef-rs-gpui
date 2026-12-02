@@ -7,7 +7,7 @@
 
 #### Scenario: Host registers typed and dynamic objects for BindObjectAsync
 - **WHEN** 宿主为启用 JS 桥接且来源受许可的浏览器注册包含同步与异步方法的宿主对象，并在页面调用 `BindObjectAsync`
-- **THEN** 公开仓库生成对应 JS 代理并按请求身份调度宿主方法回包，不引入任何新第三方依赖且不修改 `crates/rust-cef-core`
+- **THEN** 公开仓库生成对应 JS 代理并按请求身份调度宿主方法回包，不引入任何新第三方依赖且不修改 `crates/cef-rs-core`
 
 #### Scenario: Example QUnit suite runs as a thin SDK consumer
 - **WHEN** `gpui-cef-example` 使用公开 JS Object Repository SDK 注册演示对象与 `PostMessage` 处理器并执行 `--verify-tests true`

@@ -42,13 +42,13 @@ try {
     $cargoArgs = @('build', '--locked', '--target', $PocTarget)
     if ($Release) { $cargoArgs += '--release' }
 
-    Write-Host 'Building gpui-cef-example and rust-cef-helper...'
-    Invoke-Checked 'cargo' ($cargoArgs + @('-p', 'gpui-cef-poc', '--features', 'component-demo', '--bin', 'gpui-cef-example'))
-    Invoke-Checked 'cargo' ($cargoArgs + @('-p', 'rust-cef-helper', '--bin', 'rust-cef-helper'))
+    Write-Host 'Building gpui-cef-example and cef-rs-helper...'
+    Invoke-Checked 'cargo' ($cargoArgs + @('-p', 'cef-rs-gpui-examples', '--features', 'component-demo', '--bin', 'gpui-cef-example'))
+    Invoke-Checked 'cargo' ($cargoArgs + @('-p', 'cef-rs-helper', '--bin', 'cef-rs-helper'))
 
     $binDir = Join-Path $target "$PocTarget\$profile"
     $hostExe = Join-Path $binDir 'gpui-cef-example.exe'
-    $helperExe = Join-Path $binDir 'rust-cef-helper.exe'
+    $helperExe = Join-Path $binDir 'cef-rs-helper.exe'
     $resolvedStaging = if (-not [string]::IsNullOrWhiteSpace($StagingRoot) -and -not [IO.Path]::IsPathRooted($StagingRoot)) {
         [IO.Path]::GetFullPath((Join-Path $PocRoot $StagingRoot))
     } else {
@@ -73,7 +73,7 @@ try {
     $stagedExe = Join-Path $packed 'gpui-cef-example.exe'
     $cliArgs = @(
         '--bundle', $packed,
-        '--helper', (Join-Path $packed 'rust-cef-helper.exe'),
+        '--helper', (Join-Path $packed 'cef-rs-helper.exe'),
         '--cache-root', $cacheRoot,
         '--mode', $Mode,
         '--backend', $Backend

@@ -5,8 +5,8 @@
 
 | 元信息项 | 说明 |
 | --- | --- |
-| **Crate / 模块** | `rust_cef_core::{host_capabilities, custom_schemes, url_request, print, contracts, ports}`；`rust_cef_runtime::{runtime, host_requests, policy, policy_handlers, policy_native, resource_policy, scheme_handlers, profile_cookies, url_request, pdf_export, print_operations, print_provider, before_unload, headless_cdp, devtools, client, client_handlers, app}`；`rust_cef_gpui::print_confirmation` |
-| **进程归属** | 所有权与策略执行全部位于 **Browser 主进程**；唯一跨入 **Render / 子进程** 的路径为 [`RuntimeAppBuilder`](../../crates/rust-cef-runtime/src/app.rs) 向子进程命令行传递受控 `--rust-cef-custom-schemes` 以完成 `SchemeRegistrar::add_custom_scheme` 注册 |
+| **Crate / 模块** | `cef_rs_core::{host_capabilities, custom_schemes, url_request, print, contracts, ports}`；`cef_rs_runtime::{runtime, host_requests, policy, policy_handlers, policy_native, resource_policy, scheme_handlers, profile_cookies, url_request, pdf_export, print_operations, print_provider, before_unload, headless_cdp, devtools, client, client_handlers, app}`；`cef_rs_gpui::print_confirmation` |
+| **进程归属** | 所有权与策略执行全部位于 **Browser 主进程**；唯一跨入 **Render / 子进程** 的路径为 [`RuntimeAppBuilder`](../../crates/cef-rs-runtime/src/app.rs) 向子进程命令行传递受控 `--rust-cef-custom-schemes` 以完成 `SchemeRegistrar::add_custom_scheme` 注册 |
 | **线程亲和性** | 宿主服务 trait 均要求 `Send + Sync`；CEF 原生回调分别发生在 **CEF UI 线程**（下载、文件/JS 对话框、权限、弹窗、认证/证书、`BeforeUnload`、音频、CDP、DevTools、`PrintToPdf`、`ProfileCookieVisitor` 回调）或 **CEF IO 线程**（`ResourceInterceptor`、`ResponseBodyFilter`、`CookieAccessPolicy`、`ResourceRequestHandler`）；宿主通过 `Runtime` / `CefBrowser` 入口提交控制命令，真实底层调度与锁外投递见 `host_requests.rs` |
 | **CefSharp `156.0.15` 参考**（rev `41919703`） | `D:\System Dir\Downloads\CefSharp\CefSharp\Handler\{IDownloadHandler,IDialogHandler,IJsDialogHandler,IPermissionHandler,IRequestHandler,IResourceRequestHandler,ILifeSpanHandler,ICookieAccessFilter,IAudioHandler}.cs`、`D:\System Dir\Downloads\CefSharp\CefSharp\{IResponseFilter,ICookieManager,IRequestContext,CefSharpSettings}.cs`、`D:\System Dir\Downloads\CefSharp\CefSharp\SchemeHandler\{ISchemeHandlerFactory,FolderSchemeHandlerFactory}.cs`、`D:\System Dir\Downloads\CefSharp\CefSharp.Core.Runtime\UrlRequest.h`、`D:\System Dir\Downloads\CefSharp\CefSharp.Core.Runtime\Internals\CefBrowserHostWrapper.cpp`、`D:\System Dir\Downloads\CefSharp\CefSharp.Wpf\Handler\ContextMenuHandler.cs` |
 | **CEF `156.0.31` 锁定头文件** | `.cef/156.0.31_windows_x86_64/include/capi/cef_{download,dialog,jsdialog,permission,request,resource_request,print}_handler_capi.h`、`cef_{scheme,cookie,urlrequest,audio_handler,devtools_message_observer,response_filter,browser}_capi.h`、`internal/cef_types.h` |
@@ -19,10 +19,10 @@
 
 与 CefSharp 默认把许多可选 Handler 留空即放行 Chromium 默认实现不同，本项目所有安全敏感能力采用 **Fail-Closed（默认全拒绝）** 语义：
 
-1. **未注入服务时默认拒绝并记入审计事件**：当对应 `HostCapabilities` 槽位为 `None` 时，[`policy_handlers.rs`](../../crates/rust-cef-runtime/src/policy_handlers.rs) 与 [`client.rs`](../../crates/rust-cef-runtime/src/client.rs) 同步拒绝请求并触发 `BrowserEvent::PolicyDenied { action: PolicyAction::... }`，同时保证 `CefBeforeDownloadCallback`、`CefFileDialogCallback`、`CefJsDialogCallback`、`CefMediaAccessCallback`、`CefPermissionPromptCallback` 等不会处于挂起状态。
-2. **实例级覆盖与运行时兜底合并（[`HostCapabilities::merge_fallback`](../../crates/rust-cef-core/src/host_capabilities.rs#L743-L771)）**：[`BrowserClientState::effective_host_capabilities`](../../crates/rust-cef-runtime/src/client.rs#L1093-L1098) 按字段独立合并——若 [`CefBrowser::set_host_capabilities`](../../crates/rust-cef-gpui/src/events.rs#L888-L893) 设置了实例级 `HostCapabilities`，非 `None` 槽位优先；其余为 `None` 的槽位回退到 [`Runtime::set_host_capabilities`](../../crates/rust-cef-runtime/src/runtime.rs#L1201-L1213) 注入的运行时全局服务。
-3. **两阶段请求令牌消费与锁外回调纪律（[`host_requests.rs`](../../crates/rust-cef-runtime/src/host_requests.rs)）**：异步等待宿主应答的请求（文件/JS 对话框、权限、HTTP 认证、TLS/客户端证书、下载确认/取消）在 [`HostRequestManager`](../../crates/rust-cef-runtime/src/host_requests.rs) 中以 [`SingleUseLedger`](../../crates/rust-cef-core/src/host_capabilities.rs#L146-L213) 登记。宿主调用 `Runtime::resolve_*` / `confirm_download` / `cancel_download` 时，先同步在短锁内 `claim_*` 校验并消费令牌，再将 `TaskPayload` 投递到 CEF UI 线程执行真正的 CEF 回调；`take` / `drop` 绝不在持锁状态调用 CEF 或宿主 trait。
-4. **命令行登录框禁用（[`app.rs`](../../crates/rust-cef-runtime/src/app.rs)）**：`RuntimeAppBuilder` 会强制向浏览器命令行追加 `--disable-chrome-login-prompt` 与 `--no-startup-window`，防止 HTTP 401/407 弹出未受控的 Chromium 原生认证对话框而绕过 [`AuthService`](#36-authservice-与-runtimeresolve_auth)。
+1. **未注入服务时默认拒绝并记入审计事件**：当对应 `HostCapabilities` 槽位为 `None` 时，[`policy_handlers.rs`](../../crates/cef-rs-runtime/src/policy_handlers.rs) 与 [`client.rs`](../../crates/cef-rs-runtime/src/client.rs) 同步拒绝请求并触发 `BrowserEvent::PolicyDenied { action: PolicyAction::... }`，同时保证 `CefBeforeDownloadCallback`、`CefFileDialogCallback`、`CefJsDialogCallback`、`CefMediaAccessCallback`、`CefPermissionPromptCallback` 等不会处于挂起状态。
+2. **实例级覆盖与运行时兜底合并（[`HostCapabilities::merge_fallback`](../../crates/cef-rs-core/src/host_capabilities.rs#L743-L771)）**：[`BrowserClientState::effective_host_capabilities`](../../crates/cef-rs-runtime/src/client.rs#L1093-L1098) 按字段独立合并——若 [`CefBrowser::set_host_capabilities`](../../adapters/gpui/src/events.rs#L888-L893) 设置了实例级 `HostCapabilities`，非 `None` 槽位优先；其余为 `None` 的槽位回退到 [`Runtime::set_host_capabilities`](../../crates/cef-rs-runtime/src/runtime.rs#L1201-L1213) 注入的运行时全局服务。
+3. **两阶段请求令牌消费与锁外回调纪律（[`host_requests.rs`](../../crates/cef-rs-runtime/src/host_requests.rs)）**：异步等待宿主应答的请求（文件/JS 对话框、权限、HTTP 认证、TLS/客户端证书、下载确认/取消）在 [`HostRequestManager`](../../crates/cef-rs-runtime/src/host_requests.rs) 中以 [`SingleUseLedger`](../../crates/cef-rs-core/src/host_capabilities.rs#L146-L213) 登记。宿主调用 `Runtime::resolve_*` / `confirm_download` / `cancel_download` 时，先同步在短锁内 `claim_*` 校验并消费令牌，再将 `TaskPayload` 投递到 CEF UI 线程执行真正的 CEF 回调；`take` / `drop` 绝不在持锁状态调用 CEF 或宿主 trait。
+4. **命令行登录框禁用（[`app.rs`](../../crates/cef-rs-runtime/src/app.rs)）**：`RuntimeAppBuilder` 会强制向浏览器命令行追加 `--disable-chrome-login-prompt` 与 `--no-startup-window`，防止 HTTP 401/407 弹出未受控的 Chromium 原生认证对话框而绕过 [`AuthService`](#36-authservice-与-runtimeresolve_auth)。
 
 > [!IMPORTANT]
 > 所有由策略模块拒绝对外发布的网络/导航/下载/弹窗/对话框动作都会先发出 `BrowserEvent::PolicyDenied`，宿主只能在 **Browser 主进程** 通过显式策略和 Capability 接口放行，不能依赖命令行开关禁用安全检查（`FORBIDDEN_SWITCH_NAMES` 明确禁止 `disable-web-security`、`no-sandbox`、`remote-debugging-port` 等）。
@@ -31,14 +31,14 @@
 
 ## 2. 核心标识、秘钥脱敏、令牌账本与路径校验原语
 
-定义于 [`crates/rust-cef-core/src/host_capabilities.rs`](../../crates/rust-cef-core/src/host_capabilities.rs#L23-L141)。
+定义于 [`crates/cef-rs-core/src/host_capabilities.rs`](../../crates/cef-rs-core/src/host_capabilities.rs#L23-L141)。
 
 ### 2.1 容量与长度常量
 
 | 常量 | 类型 | 值 | 约束范围说明 |
 | --- | --- | --- | --- |
-| `MAX_CDP_JSON_BYTES` | `usize` | `512 * 1024`（512 KiB） | [`validate_cdp_json`](../../crates/rust-cef-core/src/host_capabilities.rs#L1003-L1014) 允许的单条常规 CDP JSON 载荷上限 |
-| `MAX_CDP_METHOD_BYTES` | `usize` | `128` | [`validate_cdp_method_name`](../../crates/rust-cef-core/src/host_capabilities.rs#L990-L1001) 允许的 CDP 方法名最大字节数（仅允许 ASCII 字母数字及 `.` `_`） |
+| `MAX_CDP_JSON_BYTES` | `usize` | `512 * 1024`（512 KiB） | [`validate_cdp_json`](../../crates/cef-rs-core/src/host_capabilities.rs#L1003-L1014) 允许的单条常规 CDP JSON 载荷上限 |
+| `MAX_CDP_METHOD_BYTES` | `usize` | `128` | [`validate_cdp_method_name`](../../crates/cef-rs-core/src/host_capabilities.rs#L990-L1001) 允许的 CDP 方法名最大字节数（仅允许 ASCII 字母数字及 `.` `_`） |
 | `MAX_FILE_DIALOG_PATHS` | `usize` | `64` | `FileDialogDecision::Accept(Vec<PathBuf>)` 单次最多返回的本地路径数 |
 | `MAX_PREFERENCE_NAME_BYTES` | `usize` | `128` | `validate_preference_name` 允许的 Chromium 首选项键名最大字节数 |
 | `MAX_PREFERENCE_STRING_BYTES` | `usize` | `4096` | `PreferenceValue::String` / `StringList` 单字符串最大字节数 |
@@ -58,12 +58,12 @@ pub struct PdfExportId   { pub browser: BrowserId, pub sequence: u64 }
 pub struct CdpMethodId   { pub browser: BrowserId, pub message_id: i32 }
 ```
 
-- **`RedactedSecret`（[`host_capabilities.rs#L37-L62`](../../crates/rust-cef-core/src/host_capabilities.rs#L37-L62)）**：用于 `AuthCredentials::{username, password}` 与 `CookieRecord::value`。构造函数 `RedactedSecret::new(value: impl Into<String>)` / `RedactedSecret::empty()`；读取方法 `expose(&self) -> &str`、`is_empty(&self) -> bool`。其 `Debug` 实现固定输出 `"[REDACTED]"`，既不打印明文也不泄露长度。
+- **`RedactedSecret`（[`host_capabilities.rs#L37-L62`](../../crates/cef-rs-core/src/host_capabilities.rs#L37-L62)）**：用于 `AuthCredentials::{username, password}` 与 `CookieRecord::value`。构造函数 `RedactedSecret::new(value: impl Into<String>)` / `RedactedSecret::empty()`；读取方法 `expose(&self) -> &str`、`is_empty(&self) -> bool`。其 `Debug` 实现固定输出 `"[REDACTED]"`，既不打印明文也不泄露长度。
 - **ID 类型**：均为 `Copy + Ord + Hash`。`HostRequestId` 服务于文件/JS 对话框、权限、认证及证书四类一次性回调；`DownloadId` 绑定 CEF 原生 `download_item.id()` 与单调 `sequence` 防止 CEF ID 回绕冲突。
 
 ### 2.3 `HostCapabilityError`
 
-定义于 [`host_capabilities.rs#L93-L141`](../../crates/rust-cef-core/src/host_capabilities.rs#L93-L141)：
+定义于 [`host_capabilities.rs#L93-L141`](../../crates/cef-rs-core/src/host_capabilities.rs#L93-L141)：
 
 | 变体 | 典型触发场景 |
 | --- | --- |
@@ -86,7 +86,7 @@ pub struct CdpMethodId   { pub browser: BrowserId, pub message_id: i32 }
 
 ### 2.4 `SingleUseLedger<K>`
 
-定义于 [`host_capabilities.rs#L146-L213`](../../crates/rust-cef-core/src/host_capabilities.rs#L146-L213)。保证每个异步请求 ID **至多被消费一次**，并在超过 1024 条历史消费记录后按最小键淘汰（结合单调序列确保旧令牌永久返还 `AlreadyConsumed`）：
+定义于 [`host_capabilities.rs#L146-L213`](../../crates/cef-rs-core/src/host_capabilities.rs#L146-L213)。保证每个异步请求 ID **至多被消费一次**，并在超过 1024 条历史消费记录后按最小键淘汰（结合单调序列确保旧令牌永久返还 `AlreadyConsumed`）：
 
 | 方法签名 | 说明 |
 | --- | --- |
@@ -98,7 +98,7 @@ pub struct CdpMethodId   { pub browser: BrowserId, pub message_id: i32 }
 
 ### 2.5 输出目的地安全校验
 
-定义于 [`host_capabilities.rs#L829-L907`](../../crates/rust-cef-core/src/host_capabilities.rs#L829-L907)：
+定义于 [`host_capabilities.rs#L829-L907`](../../crates/cef-rs-core/src/host_capabilities.rs#L829-L907)：
 
 - `pub fn validate_download_destination(path: &Path, forbidden_roots: &[PathBuf]) -> Result<PathBuf, HostCapabilityError>`
 - `pub fn validate_pdf_destination(path: &Path, forbidden_roots: &[PathBuf]) -> Result<PathBuf, HostCapabilityError>`
@@ -113,7 +113,7 @@ pub struct CdpMethodId   { pub browser: BrowserId, pub message_id: i32 }
 
 ## 3. `HostCapabilities` 十大可插拔服务
 
-定义于 [`crates/rust-cef-core/src/host_capabilities.rs#L727-L789`](../../crates/rust-cef-core/src/host_capabilities.rs#L727-L789)：
+定义于 [`crates/cef-rs-core/src/host_capabilities.rs#L727-L789`](../../crates/cef-rs-core/src/host_capabilities.rs#L727-L789)：
 
 ```rust
 #[derive(Clone, Default)]
@@ -132,9 +132,9 @@ pub struct HostCapabilities {
 ```
 
 **注入与读取入口**：
-- 全局默认（对所有浏览器生效）：[`Runtime::set_host_capabilities(&self, capabilities: HostCapabilities) -> Result<(), EngineError>`](../../crates/rust-cef-runtime/src/runtime.rs#L1201-L1213)
-- 单浏览器覆盖（非 `None` 槽位优先，余下字段回退至 Runtime 全局配置）：[`CefBrowser::set_host_capabilities(&mut self, capabilities: Option<HostCapabilities>)`](../../crates/rust-cef-gpui/src/events.rs#L888-L893)（底层调用 [`BrowserHandle::set_browser_host_capabilities`](../../crates/rust-cef-core/src/ports.rs#L1486)）
-- 挂起计数诊断：[`Runtime::host_capability_pending_count(&self) -> u64`](../../crates/rust-cef-runtime/src/runtime.rs#L1215-L1217)
+- 全局默认（对所有浏览器生效）：[`Runtime::set_host_capabilities(&self, capabilities: HostCapabilities) -> Result<(), EngineError>`](../../crates/cef-rs-runtime/src/runtime.rs#L1201-L1213)
+- 单浏览器覆盖（非 `None` 槽位优先，余下字段回退至 Runtime 全局配置）：[`CefBrowser::set_host_capabilities(&mut self, capabilities: Option<HostCapabilities>)`](../../adapters/gpui/src/events.rs#L888-L893)（底层调用 [`BrowserHandle::set_browser_host_capabilities`](../../crates/cef-rs-core/src/ports.rs#L1486)）
+- 挂起计数诊断：[`Runtime::host_capability_pending_count(&self) -> u64`](../../crates/cef-rs-runtime/src/runtime.rs#L1215-L1217)
 
 ### 3.1 `DownloadService` 与下载控制
 
@@ -154,7 +154,7 @@ pub trait DownloadService: Send + Sync {
 | `DownloadState` | `InProgress` / `Complete` / `Canceled` / `Interrupted` | 枚举 | 映射到 CEF 下载项当前终态或进行态 |
 | `DownloadProgress` | `id`, `state`, `received_bytes`, `total_bytes`, `current_speed`, `percent_complete`, `full_path` | `DownloadId`, `DownloadState`, `u64`, `Option<u64>`, `i64`, `i32`, `Option<PathBuf>` | `on_download_updated` 实时进度快照 |
 
-**Runtime 控制方法**（[`runtime.rs#L1251-L1303`](../../crates/rust-cef-runtime/src/runtime.rs#L1251-L1303)）：
+**Runtime 控制方法**（[`runtime.rs#L1251-L1303`](../../crates/cef-rs-runtime/src/runtime.rs#L1251-L1303)）：
 
 | 方法签名 | 说明 |
 | --- | --- |
@@ -189,7 +189,7 @@ pub trait FileDialogService: Send + Sync {
 }
 ```
 
-- **解析方法**：[`Runtime::resolve_file_dialog(&self, id: HostRequestId, decision: FileDialogDecision) -> Result<(), HostCapabilityError>`](../../crates/rust-cef-runtime/src/runtime.rs#L1305-L1318)。
+- **解析方法**：[`Runtime::resolve_file_dialog(&self, id: HostRequestId, decision: FileDialogDecision) -> Result<(), HostCapabilityError>`](../../crates/cef-rs-runtime/src/runtime.rs#L1305-L1318)。
 - **约束与差异**：`Accept` 列表最多 `MAX_FILE_DIALOG_PATHS = 64` 项，且路径不能为空、含 NUL 或相对路径；超过上限或为空列表时由 `claim_file_dialog` 拒绝并保留安全约束。无服务时，`RuntimeFileDialogs::on_file_dialog` 主动调用 `callback.cancel()` 并返回 `1`（由宿主处理即立即取消），阻止 Chromium 打开未托管系统文件对话框。
 
 ### 3.3 `JsDialogService` 与 `Runtime::resolve_js_dialog`
@@ -216,8 +216,8 @@ pub trait JsDialogService: Send + Sync {
 }
 ```
 
-- **解析方法**：[`Runtime::resolve_js_dialog(&self, id: HostRequestId, decision: JsDialogDecision) -> Result<(), HostCapabilityError>`](../../crates/rust-cef-runtime/src/runtime.rs#L1320-L1330)。
-- **说明**：页面导航重置或浏览器关闭触发 CEF `on_reset_dialog_state` / `on_dialog_closed` 时，`HostRequestManager` 会排空挂起令牌并调用 `on_js_dialog_cancelled(id)`。当 `js_dialog` 为 `None` 时，`RuntimeJsDialogs::on_jsdialog` 将 `*suppress_message = 1` 并返回 `0`（静默抑制弹窗且不阻塞页面脚本），同时发射 `PolicyAction::JsDialog`。注：CEF 的 `on_before_unload_dialog` 由独立的状态机 [`before_unload.rs`](../../crates/rust-cef-runtime/src/before_unload.rs)（`BEFORE_UNLOAD_DEADLINE = 10s`）与 `BrowserEvent::BeforeUnloadRequested` 处理，不经 `JsDialogService`。
+- **解析方法**：[`Runtime::resolve_js_dialog(&self, id: HostRequestId, decision: JsDialogDecision) -> Result<(), HostCapabilityError>`](../../crates/cef-rs-runtime/src/runtime.rs#L1320-L1330)。
+- **说明**：页面导航重置或浏览器关闭触发 CEF `on_reset_dialog_state` / `on_dialog_closed` 时，`HostRequestManager` 会排空挂起令牌并调用 `on_js_dialog_cancelled(id)`。当 `js_dialog` 为 `None` 时，`RuntimeJsDialogs::on_jsdialog` 将 `*suppress_message = 1` 并返回 `0`（静默抑制弹窗且不阻塞页面脚本），同时发射 `PolicyAction::JsDialog`。注：CEF 的 `on_before_unload_dialog` 由独立的状态机 [`before_unload.rs`](../../crates/cef-rs-runtime/src/before_unload.rs)（`BEFORE_UNLOAD_DEADLINE = 10s`）与 `BrowserEvent::BeforeUnloadRequested` 处理，不经 `JsDialogService`。
 
 ### 3.4 `PermissionService` 与 `Runtime::resolve_permission`
 
@@ -244,20 +244,20 @@ pub trait PermissionService: Send + Sync {
 }
 ```
 
-- **解析方法**：[`Runtime::resolve_permission(&self, id: HostRequestId, decision: PermissionDecision) -> Result<(), HostCapabilityError>`](../../crates/rust-cef-runtime/src/runtime.rs#L1332-L1342)。
-- **CEF 回调差异**：当没有注入 `PermissionService` 时，[`policy_handlers.rs`](../../crates/rust-cef-runtime/src/policy_handlers.rs#L298-L370) 对媒体请求调用 `media_callback.cancel()` 并返回 `1`，对权限提示调用 `prompt_callback.cont(PermissionRequestResult::DENY)` 并返回 `1`。此外，当 `MediaAccess` 允许执行时 `Allow { media_mask }` 按 `requested_permissions` 位掩码传回 `cef_media_access_permission_types_t`；若 CEF 主动调用 `on_dismiss_permission_prompt`，对应 `HostRequestId` 消费并回调 `on_permission_cancelled`。
+- **解析方法**：[`Runtime::resolve_permission(&self, id: HostRequestId, decision: PermissionDecision) -> Result<(), HostCapabilityError>`](../../crates/cef-rs-runtime/src/runtime.rs#L1332-L1342)。
+- **CEF 回调差异**：当没有注入 `PermissionService` 时，[`policy_handlers.rs`](../../crates/cef-rs-runtime/src/policy_handlers.rs#L298-L370) 对媒体请求调用 `media_callback.cancel()` 并返回 `1`，对权限提示调用 `prompt_callback.cont(PermissionRequestResult::DENY)` 并返回 `1`。此外，当 `MediaAccess` 允许执行时 `Allow { media_mask }` 按 `requested_permissions` 位掩码传回 `cef_media_access_permission_types_t`；若 CEF 主动调用 `on_dismiss_permission_prompt`，对应 `HostRequestId` 消费并回调 `on_permission_cancelled`。
 
 ### 3.5 `PopupService` 与弹窗策略栈
 
 - **CefSharp 参考**：`D:\System Dir\Downloads\CefSharp\CefSharp\Handler\ILifeSpanHandler.cs:47`
 - **CEF 头文件**：`.cef/156.0.31_windows_x86_64/include/capi/cef_life_span_handler_capi.h`
 
-[`BrowserClientState::resolve_popup_decision`](../../crates/rust-cef-runtime/src/client.rs#L1124-L1149) 按严格 4 级优先级在 CEF UI 线程同步裁决：
+[`BrowserClientState::resolve_popup_decision`](../../crates/cef-rs-runtime/src/client.rs#L1124-L1149) 按严格 4 级优先级在 CEF UI 线程同步裁决：
 
 1. **`HostCapabilities::popup: Option<Arc<dyn PopupService>>`**：`PopupService::decide_popup(request: PopupRequest) -> PopupDecision`（默认实现调用 `on_popup_request(request)` 后返回 `PopupDecision::Cancel`）。
-2. **`BrowserOptions` / [`CefBrowser::set_popup_filter`](../../crates/rust-cef-gpui/src/events.rs#L839-L844)**：`PopupFilter = Arc<dyn Fn(&PopupRequest) -> PopupDecision + Send + Sync>`。
+2. **`BrowserOptions` / [`CefBrowser::set_popup_filter`](../../adapters/gpui/src/events.rs#L839-L844)**：`PopupFilter = Arc<dyn Fn(&PopupRequest) -> PopupDecision + Send + Sync>`。
 3. **视图层 UI 监听器**：通过 `CefBrowser::set_on_popup` 激活监听后，发布 `BrowserEvent::PopupRequested(PopupRequest)` 给宿主，原原生弹窗返回 `PopupDecision::Cancel`。
-4. **回退策略 [`PopupPolicy`](../../crates/rust-cef-core/src/host_capabilities.rs#L337-L349)**（`CefBrowser::set_popup_policy`）：
+4. **回退策略 [`PopupPolicy`](../../crates/cef-rs-core/src/host_capabilities.rs#L337-L349)**（`CefBrowser::set_popup_policy`）：
    - `PopupPolicy::Auto`（默认）：未附加 UI 视图的无头浏览器静默 `Deny` 并记审计；一旦调用 `Runtime::attach_browser` 绑定到 UI 视图，自动升级为 `AllowNativePopup`（托管原生弹出 `HWND`，见 [浏览器视图文档](browser-views.md)）。
    - `PopupPolicy::Deny`：拦截所有弹窗并发出 `PolicyAction::Popup`。
    - `PopupPolicy::AllowNativePopup`：允许受管原生弹窗（遵循 `TrustedContentPolicy`、`parent_window` 与运行时关闭屏障）。
@@ -292,8 +292,8 @@ pub trait AuthService: Send + Sync {
 }
 ```
 
-- **解析方法**：[`Runtime::resolve_auth(&self, id: HostRequestId, decision: AuthDecision) -> Result<(), HostCapabilityError>`](../../crates/rust-cef-runtime/src/runtime.rs#L1344-L1354)。
-- **注意事项**：[`RuntimeAppBuilder`](../../crates/rust-cef-runtime/src/app.rs) 启动必加 `--disable-chrome-login-prompt`，因此 401/407 挑战必定投递到 `RuntimeRequestHandler::auth_credentials`（CEF UI 线程）。若未配置 `AuthService`，同步返回 `0` 取消并上报 `PolicyAction::Authentication`；若消费 `AuthDecision::Continue`，在 CEF UI 线程通过 `auth_callback.cont(Some(&user), Some(&pass))` 继续。缓存凭据清理见 [§5.2](#52-凭据清理-clear_profile_http_auth_credentials)。
+- **解析方法**：[`Runtime::resolve_auth(&self, id: HostRequestId, decision: AuthDecision) -> Result<(), HostCapabilityError>`](../../crates/cef-rs-runtime/src/runtime.rs#L1344-L1354)。
+- **注意事项**：[`RuntimeAppBuilder`](../../crates/cef-rs-runtime/src/app.rs) 启动必加 `--disable-chrome-login-prompt`，因此 401/407 挑战必定投递到 `RuntimeRequestHandler::auth_credentials`（CEF UI 线程）。若未配置 `AuthService`，同步返回 `0` 取消并上报 `PolicyAction::Authentication`；若消费 `AuthDecision::Continue`，在 CEF UI 线程通过 `auth_callback.cont(Some(&user), Some(&pass))` 继续。缓存凭据清理见 [§5.2](#52-凭据清理-clear_profile_http_auth_credentials)。
 
 ### 3.7 `CertificateService` 与 `Runtime::resolve_certificate`
 
@@ -321,7 +321,7 @@ pub trait CertificateService: Send + Sync {
 }
 ```
 
-- **解析方法**：[`Runtime::resolve_certificate(&self, id: HostRequestId, decision: CertificateDecision) -> Result<(), HostCapabilityError>`](../../crates/rust-cef-runtime/src/runtime.rs#L1356-L1366)。
+- **解析方法**：[`Runtime::resolve_certificate(&self, id: HostRequestId, decision: CertificateDecision) -> Result<(), HostCapabilityError>`](../../crates/cef-rs-runtime/src/runtime.rs#L1356-L1366)。
 - **索引校验**：`claim_certificate` 在提交 `Accept { certificate_index: Some(idx) }` 时会校验 `idx` 不得越界（在可选证书列表中有效）；服务端证书错误忽略时传递 `certificate_index: None`。未设置服务时分别发出 `PolicyAction::Certificate` 与 `PolicyAction::ClientCertificate` 并返回 `0`（失败闭环）。
 
 ### 3.8 `CookieAccessPolicy`
@@ -345,7 +345,7 @@ pub trait CookieAccessPolicy: Send + Sync {
 }
 ```
 
-- 由 [`RuntimeCookieAccessFilter`](../../crates/rust-cef-runtime/src/profile_cookies.rs) 与 [`RuntimeResourcePolicy::cookie_access_filter`](../../crates/rust-cef-runtime/src/resource_policy.rs#L463) 在 **CEF IO 线程** 同步调用。注意 `CookieFilterRequest` 故意不含明文 `cookie.value`，从而阻止在网络筛选层无意打印或泄露 Cookie 载荷。若未配置 `HostCapabilities::cookie_access`，默认不附加 `CookieAccessFilter`（CEF 按正常 Profile 存储规则处理 Cookie）。
+- 由 [`RuntimeCookieAccessFilter`](../../crates/cef-rs-runtime/src/profile_cookies.rs) 与 [`RuntimeResourcePolicy::cookie_access_filter`](../../crates/cef-rs-runtime/src/resource_policy.rs#L463) 在 **CEF IO 线程** 同步调用。注意 `CookieFilterRequest` 故意不含明文 `cookie.value`，从而阻止在网络筛选层无意打印或泄露 Cookie 载荷。若未配置 `HostCapabilities::cookie_access`，默认不附加 `CookieAccessFilter`（CEF 按正常 Profile 存储规则处理 Cookie）。
 
 ### 3.9 `CdpObserver`（可插拔监听接口）
 
@@ -361,7 +361,7 @@ pub trait CdpObserver: Send + Sync {
 }
 ```
 
-可通过 `HostCapabilities::cdp_observer` 声明，或在 [`BrowserOptions::headless_cdp_enabled`](../../crates/rust-cef-core/src/contracts.rs#L884) 为 `true` 时使用 [`Runtime::attach_cdp_observer`](#82-runtime-headless-cdp-接口与诊断) 显式挂接（详见 [§8](#8-无头-chrome-devtools-协议headless-cdp)）。
+可通过 `HostCapabilities::cdp_observer` 声明，或在 [`BrowserOptions::headless_cdp_enabled`](../../crates/cef-rs-core/src/contracts.rs#L884) 为 `true` 时使用 [`Runtime::attach_cdp_observer`](#82-runtime-headless-cdp-接口与诊断) 显式挂接（详见 [§8](#8-无头-chrome-devtools-协议headless-cdp)）。
 
 ### 3.10 `AudioStreamService`
 
@@ -386,12 +386,12 @@ pub trait AudioStreamService: Send + Sync {
 }
 ```
 
-- **零开销按需挂接（[`client.rs`](../../crates/rust-cef-runtime/src/client.rs) & [`client_handlers.rs`](../../crates/rust-cef-runtime/src/client_handlers.rs#L246-L350)）**：仅当 `effective_host_capabilities().audio.is_some()` 时，`BrowserClientBuilder::audio_handler` 才向 CEF 返回 `Some(RuntimeAudioHandler)`；未配置时 CEF 使用操作系统正常扬声器输出而无任何额外音频拷贝开销。
-- **有界帧与声道保护**：[`RuntimeAudioHandler`](../../crates/rust-cef-runtime/src/client_handlers.rs) 强制声道上限 `MAX_AUDIO_CHANNELS = 64`、单包帧数上限 `MAX_AUDIO_FRAMES_PER_PACKET = 65_536`，并在 `on_audio_stream_packet` 中将 CEF 平面指针 `const *const f32` 复制为独立 `&[Vec<f32>]`（回调在 CEF Audio 线程同步执行，不可阻塞）。
+- **零开销按需挂接（[`client.rs`](../../crates/cef-rs-runtime/src/client.rs) & [`client_handlers.rs`](../../crates/cef-rs-runtime/src/client_handlers.rs#L246-L350)）**：仅当 `effective_host_capabilities().audio.is_some()` 时，`BrowserClientBuilder::audio_handler` 才向 CEF 返回 `Some(RuntimeAudioHandler)`；未配置时 CEF 使用操作系统正常扬声器输出而无任何额外音频拷贝开销。
+- **有界帧与声道保护**：[`RuntimeAudioHandler`](../../crates/cef-rs-runtime/src/client_handlers.rs) 强制声道上限 `MAX_AUDIO_CHANNELS = 64`、单包帧数上限 `MAX_AUDIO_FRAMES_PER_PACKET = 65_536`，并在 `on_audio_stream_packet` 中将 CEF 平面指针 `const *const f32` 复制为独立 `&[Vec<f32>]`（回调在 CEF Audio 线程同步执行，不可阻塞）。
 
 ### 3.11 同步拦截 Filter 回调族（视图级扩展点）
 
-除了 `HostCapabilities` 十大服务外，[`host_capabilities.rs#L358-L424`](../../crates/rust-cef-core/src/host_capabilities.rs#L358-L424) 定义了 7 个可在 [`CefBrowser`](../../crates/rust-cef-gpui/src/events.rs#L839-L886)（以及 `BrowserHandle`）注册的同步闭包拦截器（均为 `Arc<dyn Fn(...) + Send + Sync>`）：
+除了 `HostCapabilities` 十大服务外，[`host_capabilities.rs#L358-L424`](../../crates/cef-rs-core/src/host_capabilities.rs#L358-L424) 定义了 7 个可在 [`CefBrowser`](../../adapters/gpui/src/events.rs#L839-L886)（以及 `BrowserHandle`）注册的同步闭包拦截器（均为 `Arc<dyn Fn(...) + Send + Sync>`）：
 
 | 类型别名 / 视图 Setter | 决策枚举 | 线程 / 说明 |
 | --- | --- | --- |
@@ -409,7 +409,7 @@ pub trait AudioStreamService: Send + Sync {
 
 ### 4.1 `TrustedContentPolicy`
 
-定义于 [`crates/rust-cef-core/src/contracts.rs#L471-L490`](../../crates/rust-cef-core/src/contracts.rs#L471-L490)：
+定义于 [`crates/cef-rs-core/src/contracts.rs#L471-L490`](../../crates/cef-rs-core/src/contracts.rs#L471-L490)：
 
 ```rust
 pub struct TrustedContentPolicy {
@@ -422,11 +422,11 @@ impl TrustedContentPolicy {
 ```
 
 - `allowed_origins` 支持精确 `http(s)://host[:port]` 规范化源，或通配 `"https://*"` / `"http://*"`（`allow_all_http_https`）。仍无条件拒绝凭据（`user:pass@`）、控制字符、反斜杠、`javascript:`、`file:`、`ftp:`（未显式批准）。
-- `allow_embedded_data`: 允许在单个 Browser 生命周期内加载经宿主显式批准字节集的 `data:` URI（[`ApprovedDataPages`](../../crates/rust-cef-runtime/src/policy.rs)），不可跨 Browser/Profile 继承，不提供网络豁免。
+- `allow_embedded_data`: 允许在单个 Browser 生命周期内加载经宿主显式批准字节集的 `data:` URI（[`ApprovedDataPages`](../../crates/cef-rs-runtime/src/policy.rs)），不可跨 Browser/Profile 继承，不提供网络豁免。
 
 ### 4.2 `CustomSchemeConfig` 与常量限制
 
-定义于 [`crates/rust-cef-core/src/custom_schemes.rs#L8-L149`](../../crates/rust-cef-core/src/custom_schemes.rs#L8-L149) 与 [`custom_schemes.rs#L205-L218`](../../crates/rust-cef-core/src/custom_schemes.rs#L205-L218)：
+定义于 [`crates/cef-rs-core/src/custom_schemes.rs#L8-L149`](../../crates/cef-rs-core/src/custom_schemes.rs#L8-L149) 与 [`custom_schemes.rs#L205-L218`](../../crates/cef-rs-core/src/custom_schemes.rs#L205-L218)：
 
 | 常量 | 值 | 说明 |
 | --- | --- | --- |
@@ -445,10 +445,10 @@ impl TrustedContentPolicy {
 `CustomSchemeOptions` 对应锁定 CEF `156.0.31` `cef_scheme_options_t` 位标志（`CEF_SCHEME_OPTION_STANDARD = 1<<0`、`LOCAL = 1<<1`、`DISPLAY_ISOLATED = 1<<2`、`SECURE = 1<<3`、`CORS_ENABLED = 1<<4`、`CSP_BYPASSING = 1<<5`、`FETCH_ENABLED = 1<<6`）；快捷方法 `CustomSchemeOptions::standard_app()` 开启 `STANDARD | SECURE | CORS_ENABLED | FETCH_ENABLED`。
 
 `SchemeAssetSource` 支持两种受限源：
-1. `SchemeAssetSource::Memory(BTreeMap<String, MemoryAsset>)`：键必须经 `normalize_memory_asset_path` 校验（无 `..`/`.`/`\`/`:`/`?`/`#`/NUL）。对应 [`BoundedMemoryResourceHandler`](../../crates/rust-cef-runtime/src/scheme_handlers.rs)。
-2. `SchemeAssetSource::Directory { root: PathBuf, default_page: String }`：对应 [`ConfinedDirectoryAssetHandler`](../../crates/rust-cef-runtime/src/scheme_handlers.rs)，在打开文件时强制 `root` 为绝对路径、拦截目录穿越与 `:`（ADS）、校验每个路径分量的 reparse point / symlink，并限制单文件最大 `32 MiB`。
+1. `SchemeAssetSource::Memory(BTreeMap<String, MemoryAsset>)`：键必须经 `normalize_memory_asset_path` 校验（无 `..`/`.`/`\`/`:`/`?`/`#`/NUL）。对应 [`BoundedMemoryResourceHandler`](../../crates/cef-rs-runtime/src/scheme_handlers.rs)。
+2. `SchemeAssetSource::Directory { root: PathBuf, default_page: String }`：对应 [`ConfinedDirectoryAssetHandler`](../../crates/cef-rs-runtime/src/scheme_handlers.rs)，在打开文件时强制 `root` 为绝对路径、拦截目录穿越与 `:`（ADS）、校验每个路径分量的 reparse point / symlink，并限制单文件最大 `32 MiB`。
 
-**子进程安全传递机制（[`app.rs`](../../crates/rust-cef-runtime/src/app.rs)）**：
+**子进程安全传递机制（[`app.rs`](../../crates/cef-rs-runtime/src/app.rs)）**：
 `RuntimeAppBuilder` 在 `on_before_command_line_processing` 阶段先剔除外部传入的任何未受信任 `--rust-cef-custom-schemes`，在 `on_before_child_process_launch` 为可信子进程写入运行时权威序列化串 `encode_custom_schemes_switch`，并在 Browser 与 Subprocess 两侧的 `on_register_custom_schemes` 共同调用 `SchemeRegistrar::add_custom_scheme`。
 
 ### 4.3 `ProfileSchemeBinding` 与动态注册
@@ -461,8 +461,8 @@ pub struct ProfileSchemeBinding {
 }
 ```
 
-- **API 签名**：[`Runtime::register_profile_scheme_handler(&self, profile: ProfileHandle, binding: ProfileSchemeBinding) -> Result<ProfileSchemeTicket, ProfileCreateError>`](../../crates/rust-cef-runtime/src/runtime.rs#L1176-L1199)。
-- **票据类型**：[`ProfileSchemeTicket`](../../crates/rust-cef-runtime/src/profiles.rs#L175-L216) 提供 `runtime()`, `sequence()`, `poll(&self) -> Option<Result<(), ProfileCreateError>>`。由于 CEF 在 `cef_request_context_t::register_scheme_handler_factory` 后可能需要刷新 IO 屏障，宿主应驱动消息循环直至 `ticket.poll()` 返回 `Some(Ok(()))` 再向新自定义域名发请求。
+- **API 签名**：[`Runtime::register_profile_scheme_handler(&self, profile: ProfileHandle, binding: ProfileSchemeBinding) -> Result<ProfileSchemeTicket, ProfileCreateError>`](../../crates/cef-rs-runtime/src/runtime.rs#L1176-L1199)。
+- **票据类型**：[`ProfileSchemeTicket`](../../crates/cef-rs-runtime/src/profiles.rs#L175-L216) 提供 `runtime()`, `sequence()`, `poll(&self) -> Option<Result<(), ProfileCreateError>>`。由于 CEF 在 `cef_request_context_t::register_scheme_handler_factory` 后可能需要刷新 IO 屏障，宿主应驱动消息循环直至 `ticket.poll()` 返回 `Some(Ok(()))` 再向新自定义域名发请求。
 
 ### 4.4 `ResourceInterceptor` 与 `ResponseBodyFilter`
 
@@ -491,11 +491,11 @@ pub trait ResourceInterceptor: Send + Sync {
 }
 ```
 
-- **挂载入口**：全局 [`Runtime::set_resource_interceptor`](../../crates/rust-cef-runtime/src/runtime.rs#L1144-L1157) 或视图级 [`CefBrowser::set_resource_interceptor`](../../crates/rust-cef-gpui/src/events.rs#L895-L902)。
-- **执行顺序**：[`RuntimeResourcePolicy::on_before_resource_load`](../../crates/rust-cef-runtime/src/resource_policy.rs) 总是**先检查 `TrustedContentPolicy`**，放行后才调用 `ResourceInterceptor::intercept`；`AddHeaders` 会经 `validate_intercept_header` 过滤保留头（`Host`, `Cookie`, `Set-Cookie`, `Origin`, `Referer`, `Authorization`, `Content-Length`, `Proxy-*`, `Sec-*` 等均禁止覆写）；返回 `Respond` 时经 `BoundedMemoryResourceHandler` 同步提供内容；最后注意显式返回 `ReturnValue::CONTINUE`（`cef-rs` 默认值语义为 `CANCEL`）。
+- **挂载入口**：全局 [`Runtime::set_resource_interceptor`](../../crates/cef-rs-runtime/src/runtime.rs#L1144-L1157) 或视图级 [`CefBrowser::set_resource_interceptor`](../../adapters/gpui/src/events.rs#L895-L902)。
+- **执行顺序**：[`RuntimeResourcePolicy::on_before_resource_load`](../../crates/cef-rs-runtime/src/resource_policy.rs) 总是**先检查 `TrustedContentPolicy`**，放行后才调用 `ResourceInterceptor::intercept`；`AddHeaders` 会经 `validate_intercept_header` 过滤保留头（`Host`, `Cookie`, `Set-Cookie`, `Origin`, `Referer`, `Authorization`, `Content-Length`, `Proxy-*`, `Sec-*` 等均禁止覆写）；返回 `Respond` 时经 `BoundedMemoryResourceHandler` 同步提供内容；最后注意显式返回 `ReturnValue::CONTINUE`（`cef-rs` 默认值语义为 `CANCEL`）。
 
 > [!CAUTION]
-> **CEF `156.0.31` / `cef-rs` `ResponseBodyFilter` 关键坑点**（见 [`resource_policy.rs`](../../crates/rust-cef-runtime/src/resource_policy.rs#L108)）：`cef-rs` 在 `RuntimeResponseFilter::filter` 返回后会将 `vec_data_out[..vec_data_out.len()]` 复制回 CEF 原生 `data_out` 缓冲区。因此适配器绝不可缩减或 `clear()` `data_out` 切片长度，且宿主实现的 `ResponseBodyFilter::filter` 必须严格保证 `bytes_read <= input.len()` 且 `bytes_written <= output.len()`；否则会被安全钳制并记录故障。
+> **CEF `156.0.31` / `cef-rs` `ResponseBodyFilter` 关键坑点**（见 [`resource_policy.rs`](../../crates/cef-rs-runtime/src/resource_policy.rs#L108)）：`cef-rs` 在 `RuntimeResponseFilter::filter` 返回后会将 `vec_data_out[..vec_data_out.len()]` 复制回 CEF 原生 `data_out` 缓冲区。因此适配器绝不可缩减或 `clear()` `data_out` 切片长度，且宿主实现的 `ResponseBodyFilter::filter` 必须严格保证 `bytes_read <= input.len()` 且 `bytes_written <= output.len()`；否则会被安全钳制并记录故障。
 
 ---
 
@@ -504,7 +504,7 @@ pub trait ResourceInterceptor: Send + Sync {
 - **CefSharp 参考**：`D:\System Dir\Downloads\CefSharp\CefSharp\ICookieManager.cs:12-55`、`D:\System Dir\Downloads\CefSharp\CefSharp\IRequestContext.cs:131-202`
 - **CEF 头文件**：`.cef/156.0.31_windows_x86_64/include/capi/cef_cookie_capi.h:64-211`、`cef_request_context_capi.h`
 
-全部在 [`Runtime`](../../crates/rust-cef-runtime/src/runtime.rs#L1380-L1434) 提供异步非阻塞票据，后台操作位于 [`profile_cookies.rs`](../../crates/rust-cef-runtime/src/profile_cookies.rs)：
+全部在 [`Runtime`](../../crates/cef-rs-runtime/src/runtime.rs#L1380-L1434) 提供异步非阻塞票据，后台操作位于 [`profile_cookies.rs`](../../crates/cef-rs-runtime/src/profile_cookies.rs)：
 
 ### 5.1 异步 Cookie 访问与修改
 
@@ -533,13 +533,13 @@ pub fn set_profile_preference(
 ) -> Result<ProfileActionTicket, HostCapabilityError>
 ```
 
-提交前在核心层同步调用 [`validate_preference_update`](../../crates/rust-cef-core/src/host_capabilities.rs#L955-L988)：
+提交前在核心层同步调用 [`validate_preference_update`](../../crates/cef-rs-core/src/host_capabilities.rs#L955-L988)：
 - **显式禁止前缀**（即使符合语法也一律拒绝并返回 `PreferenceBlocked`）：`browser.`、`profile.`、`download.`、`safebrowsing.`、`ssl.`、`proxy.`、`net.`、`plugins.`、`auth.`、`credentials_enable`、`autofill.`、`dns_prefetching.`。
 - **仅放行白名单键或前缀**：`spellcheck.`、`intl.`、`webkit.webprefs.`、`accessibility.`、`enable_do_not_track`。
 - **值类型 `PreferenceValue`**：`Null` | `Bool(bool)` | `Int(i32)` | `Double(f64)` | `String(String)` | `StringList(Vec<String>)`。NaN/Inf 浮点数、含 `\r`/`\n`/`\0` 或超长的字符串直接返回 `InvalidPreferenceValue`。
 
 > [!NOTE]
-> 右键拼写菜单初始化所需设置的 `browser.enable_spellchecking` 为内部系统路径特例（见 [`spelling.rs`](../../crates/rust-cef-runtime/src/spelling.rs)），不会对通用宿主 `Runtime::set_profile_preference` 开放修改。
+> 右键拼写菜单初始化所需设置的 `browser.enable_spellchecking` 为内部系统路径特例（见 [`spelling.rs`](../../crates/cef-rs-runtime/src/spelling.rs)），不会对通用宿主 `Runtime::set_profile_preference` 开放修改。
 
 ---
 
@@ -549,7 +549,7 @@ pub fn set_profile_preference(
 
 - **CefSharp 参考**：`D:\System Dir\Downloads\CefSharp\CefSharp\WebBrowserExtensions.cs`（`PrintToPdfAsync`）
 - **CEF 头文件**：`.cef/156.0.31_windows_x86_64/include/capi/cef_browser_capi.h`（`cef_browser_host_t::print_to_pdf`）
-- **Rust 实现**：[`crates/rust-cef-runtime/src/pdf_export.rs`](../../crates/rust-cef-runtime/src/pdf_export.rs)
+- **Rust 实现**：[`crates/cef-rs-runtime/src/pdf_export.rs`](../../crates/cef-rs-runtime/src/pdf_export.rs)
 
 ```rust
 pub fn print_to_pdf(
@@ -569,17 +569,17 @@ pub fn print_to_pdf(
 
 ### 6.2 物理打印生命周期、`PrintBook<T>` 与 `PrintConfirmation`
 
-- **Rust 模块**：[`crates/rust-cef-core/src/print.rs`](../../crates/rust-cef-core/src/print.rs)、[`crates/rust-cef-runtime/src/print_operations.rs`](../../crates/rust-cef-runtime/src/print_operations.rs)、[`print_provider.rs`](../../crates/rust-cef-runtime/src/print_provider.rs)、[`crates/rust-cef-gpui/src/print_confirmation.rs`](../../crates/rust-cef-gpui/src/print_confirmation.rs)
+- **Rust 模块**：[`crates/cef-rs-core/src/print.rs`](../../crates/cef-rs-core/src/print.rs)、[`crates/cef-rs-runtime/src/print_operations.rs`](../../crates/cef-rs-runtime/src/print_operations.rs)、[`print_provider.rs`](../../crates/cef-rs-runtime/src/print_provider.rs)、[`adapters/gpui/src/print_confirmation.rs`](../../adapters/gpui/src/print_confirmation.rs)
 
 核心原则：**`PrintOperations` 明确声明当前生产构建尚未接入真实的 Windows 物理打印机提交 Provider（真实打印机作业提交涉及不可逆硬件状态且超出当前确认范围），默认情况下菜单命令 `131` 与未授权打印对话框均会被取消；只有通过以下显式状态机与宿主确认栅栏才能观测与取消：**
 
-1. **核心有界账本 [`PrintBook<T>`](../../crates/rust-cef-core/src/print.rs#L172-L563)**：每个受纳 Browser 最多保留 1 个未回收打印请求 `PrintId { browser, sequence }`，绑定不可伪造的 [`PrintOrigin`](../../crates/rust-cef-core/src/print.rs#L20-L26)（`binding`, `registration`, `document_epoch`）。阶段严格单向推进：`AwaitingConfirmation -> Confirmed -> SubmissionClaimed -> JobAccepted -> Terminal`，必须经过 `resources_retired(id)` 与 `take_retired(id)` 确认宿主 UI 资源真实注销后才回收名额。
-2. **Runtime 确认与诊断接口（[`runtime.rs#L984-L1033`](../../crates/rust-cef-runtime/src/runtime.rs#L984-L1033)）**：
+1. **核心有界账本 [`PrintBook<T>`](../../crates/cef-rs-core/src/print.rs#L172-L563)**：每个受纳 Browser 最多保留 1 个未回收打印请求 `PrintId { browser, sequence }`，绑定不可伪造的 [`PrintOrigin`](../../crates/cef-rs-core/src/print.rs#L20-L26)（`binding`, `registration`, `document_epoch`）。阶段严格单向推进：`AwaitingConfirmation -> Confirmed -> SubmissionClaimed -> JobAccepted -> Terminal`，必须经过 `resources_retired(id)` 与 `take_retired(id)` 确认宿主 UI 资源真实注销后才回收名额。
+2. **Runtime 确认与诊断接口（[`runtime.rs#L984-L1033`](../../crates/cef-rs-runtime/src/runtime.rs#L984-L1033)）**：
    - `enable_print_confirmation(&self) -> Result<(), EngineError>`
    - `approve_print_job(&self, browser: BrowserId, document: &str, registration: NonZeroU64) -> Result<bool, EngineError>`（在调用时刻捕获当前主帧 `document_epoch`，页面后续导航会使旧批准失效）
    - `resolve_print_dialog(&self, browser: BrowserId, accept: bool) -> Result<(), EngineError>`
    - `print_dialog_pending(&self, browser: BrowserId) -> bool`、`print_pending(&self) -> u64`
-3. **GPUI 确认面板支架 [`PrintConfirmation`](../../crates/rust-cef-gpui/src/print_confirmation.rs#L29-L204)**：
+3. **GPUI 确认面板支架 [`PrintConfirmation`](../../adapters/gpui/src/print_confirmation.rs#L29-L204)**：
    - `PrintConfirmation::new(view: &Entity<CefBrowser>, window: &Window, app: &App, status: PrintStatus) -> Result<Self, PrintPanelError>`（返回 `WrongOwner` 或 `NotAwaitingConfirmation`）：严格钉死到原始视图与窗口。
    - `observe_revocation(&mut self, status: PrintStatus, window: &Window) -> bool`：导航撤销文档时永久变为 `Invalidated`。
    - `take_cancel(&mut self, window: &Window) -> Option<PrintId>`：面板提示 `"A managed Windows printer is not configured."`，仅可点击 Cancel 生成自拥有的取消决策并在解锁 GPUI 后提交给 Runtime，从不绕过缺失的物理驱动发送打印作业。
@@ -590,7 +590,7 @@ pub fn print_to_pdf(
 
 - **CefSharp 参考**：`D:\System Dir\Downloads\CefSharp\CefSharp.Core.Runtime\UrlRequest.h:26-73`、`CefSharp.Core.Runtime/Internals/CefFrameWrapper.cpp:402-416`
 - **CEF 头文件**：`.cef/156.0.31_windows_x86_64/include/capi/cef_urlrequest_capi.h:68-190`
-- **Rust 实现**：[`crates/rust-cef-core/src/url_request.rs`](../../crates/rust-cef-core/src/url_request.rs)、[`crates/rust-cef-runtime/src/url_request.rs`](../../crates/rust-cef-runtime/src/url_request.rs)
+- **Rust 实现**：[`crates/cef-rs-core/src/url_request.rs`](../../crates/cef-rs-core/src/url_request.rs)、[`crates/cef-rs-runtime/src/url_request.rs`](../../crates/cef-rs-runtime/src/url_request.rs)
 
 | 常量 | 值 | 说明 |
 | --- | --- | --- |
@@ -605,13 +605,13 @@ pub fn print_to_pdf(
 - **`UrlRequestTarget`**：`DefaultProfile` | `Profile(ProfileHandle)`（Profile 级 `Urlrequest::create`） | `BrowserMainFrame(BrowserId)`（Frame 级 `frame.create_urlrequest`）。
 - **`UrlRequestMethod`**：`Get` | `Post` | `Put` | `Patch` | `Delete` | `Head`（支持 `UrlRequestMethod::parse_allowlisted`）。
 - **`UrlRequestFlags`**：映射 `UR_FLAG_SKIP_CACHE`、`UR_FLAG_ALLOW_STORED_CREDENTIALS`（`get`/`post` 默认构造为 `true`）、`UR_FLAG_REPORT_UPLOAD_PROGRESS`、`UR_FLAG_NO_DOWNLOAD_DATA`、`UR_FLAG_NO_RETRY_ON_5XX`、`UR_FLAG_STOP_ON_REDIRECT`。
-- **脱敏保障**：[`is_sensitive_http_header`](../../crates/rust-cef-core/src/url_request.rs#L25-L30) 识别 `authorization`、`proxy-authorization`、`cookie`、`set-cookie`；`UrlRequestSpec::Debug` 与 `UrlRequestResponse::Debug` 均会遮蔽上述头值、URL 字符串（仅打印长度）和 body 字节内容（仅打印长度）。
+- **脱敏保障**：[`is_sensitive_http_header`](../../crates/cef-rs-core/src/url_request.rs#L25-L30) 识别 `authorization`、`proxy-authorization`、`cookie`、`set-cookie`；`UrlRequestSpec::Debug` 与 `UrlRequestResponse::Debug` 均会遮蔽上述头值、URL 字符串（仅打印长度）和 body 字节内容（仅打印长度）。
 
 ### 7.2 Runtime 调度、认证回调与票据接口
 
 | Runtime 方法 / 票据接口 | 签名与返回值 | 说明 |
 | --- | --- | --- |
-| `Runtime::start_url_request` | `pub fn start_url_request(&self, spec: UrlRequestSpec) -> Result<UrlRequestTicket, UrlRequestError>` | 同步验证 `spec.validate()`、占用 [`UrlRequestLedger`](../../crates/rust-cef-core/src/url_request.rs#L321-L397)（超出返回 `Backpressure`，关闭中返回 `Closing`）；在 CEF UI 线程先经过 `TrustedContentPolicy` 校验（不通过立即返回 `UrlRequestError::PolicyDenied`）及允许发起后才调用 CEF `Urlrequest::create` |
+| `Runtime::start_url_request` | `pub fn start_url_request(&self, spec: UrlRequestSpec) -> Result<UrlRequestTicket, UrlRequestError>` | 同步验证 `spec.validate()`、占用 [`UrlRequestLedger`](../../crates/cef-rs-core/src/url_request.rs#L321-L397)（超出返回 `Backpressure`，关闭中返回 `Closing`）；在 CEF UI 线程先经过 `TrustedContentPolicy` 校验（不通过立即返回 `UrlRequestError::PolicyDenied`）及允许发起后才调用 CEF `Urlrequest::create` |
 | `Runtime::set_url_request_auth_resolver` | `pub fn set_url_request_auth_resolver(&self, resolver: Option<UrlRequestAuthResolver>)` | 注入 `Arc<dyn Fn(&UrlRequestAuthChallenge) -> Option<(String, RedactedSecret)> + Send + Sync>` 同步应答 HTTP 401/407 挑战（若返回 `None` 或未设置则取消认证；凭据仅重试一次避免死循环） |
 | `Runtime::url_request_pending_count` | `pub fn url_request_pending_count(&self) -> u64` | 返回当前未决请求数（计入关闭屏障） |
 | `UrlRequestTicket` | `id() -> UrlRequestId`、`poll() -> UrlRequestState`、`cancel() -> bool` | `poll()` 返回 `Pending(UrlRequestProgress)`、`Completed(UrlRequestResponse)` 或 `Failed(UrlRequestError)` |
@@ -621,18 +621,18 @@ pub fn print_to_pdf(
 ## 8. 无头 Chrome DevTools 协议（Headless CDP）
 
 - **CEF 头文件**：`.cef/156.0.31_windows_x86_64/include/capi/cef_devtools_message_observer_capi.h:61-125`
-- **Rust 实现**：[`crates/rust-cef-runtime/src/headless_cdp.rs`](../../crates/rust-cef-runtime/src/headless_cdp.rs)（与视觉 DevTools UI 模块 [`devtools.rs`](../../crates/rust-cef-runtime/src/devtools.rs) 严格隔离）
+- **Rust 实现**：[`crates/cef-rs-runtime/src/headless_cdp.rs`](../../crates/cef-rs-runtime/src/headless_cdp.rs)（与视觉 DevTools UI 模块 [`devtools.rs`](../../crates/cef-rs-runtime/src/devtools.rs) 严格隔离）
 
 ### 8.1 前置启用与大小边界
 
-- 所有 4 个公共入口均**默认禁用**：必须在创建浏览器时设置 [`BrowserOptions::headless_cdp_enabled = true`](../../crates/rust-cef-core/src/contracts.rs#L884)（或 `.with_headless_cdp(true)`），否则直接返回 `Err(HostCapabilityError::CapabilityDisabled)`。
+- 所有 4 个公共入口均**默认禁用**：必须在创建浏览器时设置 [`BrowserOptions::headless_cdp_enabled = true`](../../crates/cef-rs-core/src/contracts.rs#L884)（或 `.with_headless_cdp(true)`），否则直接返回 `Err(HostCapabilityError::CapabilityDisabled)`。
 - **双上限设计**：
   - 常规公共 CDP 方法/消息严格受 `MAX_CDP_JSON_BYTES = 512 * 1024`（512 KiB）与深度上限 `MAX_JS_JSON_DEPTH` 制约。
   - **例外**：[`NativeCefBrowser::capture_screenshot_png`](../sdk-guide.md#7-cef-156031-vs-cefsharp-156015-%E5%AE%9E%E8%AF%81%E5%B7%AE%E5%BC%82%E9%80%9F%E6%9F%A5) 需经由瞬态内部 CDP `Page.captureScreenshot` 取回编码图像，使用独立内部上限 `MAX_CDP_SCREENSHOT_JSON_BYTES = 32 * 1024 * 1024`（32 MiB），但仍强制要求创建 `NativeCefBrowser` 时开启 `headless_cdp_enabled = true`。
 
 ### 8.2 `Runtime` Headless CDP 接口与诊断
 
-定义于 [`runtime.rs#L1518-L1612`](../../crates/rust-cef-runtime/src/runtime.rs#L1518-L1612)：
+定义于 [`runtime.rs#L1518-L1612`](../../crates/cef-rs-runtime/src/runtime.rs#L1518-L1612)：
 
 | 方法签名 | 返回值 | 关键不变量 |
 | --- | --- | --- |
@@ -643,7 +643,7 @@ pub fn print_to_pdf(
 | `cdp_diagnostics(&self)` | `CdpDiagnostics` | 包含 `attached`, `detached`, `dropped_on_ui`, `active_registrations`, `rejected_off_ui`, `oversized_dropped` 计数器；健康运行与正常关闭时 `active_registrations == 0 && rejected_off_ui == 0` |
 
 > [!IMPORTANT]
-> **CEF UI 线程释放所有权**：[`HeadlessCdpManager`](../../crates/rust-cef-runtime/src/headless_cdp.rs#L62-L91) 严禁在宿主线程 Drop `cef::Registration`。若非 CEF UI 线程触及注册对象释放，会递增 `rejected_off_ui`；正常在 `detach_cdp_observer` / `OnBeforeClose` / `DrainRequests` 期间均于 CEF UI 线程清理并递增 `dropped_on_ui`。
+> **CEF UI 线程释放所有权**：[`HeadlessCdpManager`](../../crates/cef-rs-runtime/src/headless_cdp.rs#L62-L91) 严禁在宿主线程 Drop `cef::Registration`。若非 CEF UI 线程触及注册对象释放，会递增 `rejected_off_ui`；正常在 `detach_cdp_observer` / `OnBeforeClose` / `DrainRequests` 期间均于 CEF UI 线程清理并递增 `dropped_on_ui`。
 
 ---
 
@@ -653,11 +653,11 @@ pub fn print_to_pdf(
   - `D:\System Dir\Downloads\CefSharp\CefSharp.Core.Runtime\Internals\CefBrowserHostWrapper.cpp:163-197`（`ShowDevTools` / `CloseDevTools` / `HasDevTools`）
   - `D:\System Dir\Downloads\CefSharp\CefSharp.Wpf\Handler\ContextMenuHandler.cs:22,45,280`（右键菜单命令 ID `28440`）
 - **CEF 头文件**：`.cef/156.0.31_windows_x86_64/include/capi/cef_browser_capi.h:470-600`
-- **Rust 实现**：[`crates/rust-cef-runtime/src/devtools.rs`](../../crates/rust-cef-runtime/src/devtools.rs)、[`devtools/{show,windows,native,context,resources}.rs`](../../crates/rust-cef-runtime/src/devtools/show.rs)、[`registry.rs`](../../crates/rust-cef-runtime/src/registry.rs#L5360-L5500)
+- **Rust 实现**：[`crates/cef-rs-runtime/src/devtools.rs`](../../crates/cef-rs-runtime/src/devtools.rs)、[`devtools/{show,windows,native,context,resources}.rs`](../../crates/cef-rs-runtime/src/devtools/show.rs)、[`registry.rs`](../../crates/cef-rs-runtime/src/registry.rs#L5360-L5500)
 
 ### 9.1 `Runtime` API 列表
 
-定义于 [`runtime.rs#L956-L1064`](../../crates/rust-cef-runtime/src/runtime.rs#L956-L1064)：
+定义于 [`runtime.rs#L956-L1064`](../../crates/cef-rs-runtime/src/runtime.rs#L956-L1064)：
 
 | 方法签名 | 返回值 | 说明 |
 | --- | --- | --- |
@@ -672,17 +672,17 @@ pub fn print_to_pdf(
 | `devtools_tails(&self, browser: BrowserId)` | `Option<String>` | 提取调试跟踪尾日志 |
 | `browser_screen_point(&self, browser: BrowserId, view_x: i32, view_y: i32)` | `Option<(i32, i32)>` | OSR 视图内相对 DIP 点位结合宿主上报的屏幕原点转物理屏幕坐标 |
 
-上下文菜单命令 `28440`（`Show DevTools (Inspect)`）与 `28441`（关闭）也在 [`menu_bridge.rs#L1233-L1248`](../../crates/rust-cef-runtime/src/menu_bridge.rs#L1233-L1248) 中直接复用内部方法 `UiRegistry::open_devtools_at(browser, Some((x, y)))` 与 `UiRegistry::close_devtools(browser)`（区别于公共方法 `Runtime::open_devtools_at(browser, inspect_x, inspect_y)` 与 `Runtime::close_dev_tools(browser)`）。
+上下文菜单命令 `28440`（`Show DevTools (Inspect)`）与 `28441`（关闭）也在 [`menu_bridge.rs#L1233-L1248`](../../crates/cef-rs-runtime/src/menu_bridge.rs#L1233-L1248) 中直接复用内部方法 `UiRegistry::open_devtools_at(browser, Some((x, y)))` 与 `UiRegistry::close_devtools(browser)`（区别于公共方法 `Runtime::open_devtools_at(browser, inspect_x, inspect_y)` 与 `Runtime::close_dev_tools(browser)`）。
 
 ### 9.2 真实关联证明、窗口模式与资源隔离规则
 
 1. **真实 WebView 存在性证明规则**：
    - `TaskPayload::OpenDevTools` 在 CEF UI 线程构造 `show::window_info`（`RuntimeStyle::CHROME`, `windowless_rendering_enabled = 0`, `set_as_popup`, `windowless_frame_rate = 0`），并随父 Browser 携带 `ExpectedContext` 及 `AuxiliaryClient`。
-   - 新建 DevTools 窗口触达 `AuxiliaryLifeSpan::on_after_created` 时校验 `request_context.is_same(&expected_context)`，防止归属错位；`show_dev_tools` 返回后立即并在关键节点持续采样 `host.has_dev_tools()` 记录进 [`DevToolsLedger`](../../crates/rust-cef-runtime/src/devtools.rs)。
+   - 新建 DevTools 窗口触达 `AuxiliaryLifeSpan::on_after_created` 时校验 `request_context.is_same(&expected_context)`，防止归属错位；`show_dev_tools` 返回后立即并在关键节点持续采样 `host.has_dev_tools()` 记录进 [`DevToolsLedger`](../../crates/cef-rs-runtime/src/devtools.rs)。
    - 关闭/解除必须**分别核验**：通过 `close_dev_tools` 或父 Browser 关闭观察 `devtools_associated_after_close == Some(false)`（关联解除）与辅助窗口原生退场完成（`devtools_pending() == 0`），二者独立计数、互不替代。
 2. **安全策略与离线资源白名单**：
    - `AuxiliaryClient` 拦截并禁用 DevTools 窗口内再次弹窗（`on_before_popup -> 1`）；`AuxiliaryCommands` 通过 `cef_id_for_command_id_name("IDC_CLOSE_WINDOW")` / `"IDC_CLOSE_TAB"` 拦下关闭热键/命令并将所有 Chrome 命令受控路由回 `host.close_dev_tools()`，返回 `1` 防直接击穿破坏宿主关闭屏障。
-   - `is_internal_devtools_resource`（[`devtools/resources.rs`](../../crates/rust-cef-runtime/src/devtools/resources.rs)）仅放行离线 `devtools://devtools/bundled/...`、`devtools://theme/...`、`devtools://resources/...`，明确拒绝 `devtools://devtools/remote/...` 及外部非白名单来源。
+   - `is_internal_devtools_resource`（[`devtools/resources.rs`](../../crates/cef-rs-runtime/src/devtools/resources.rs)）仅放行离线 `devtools://devtools/bundled/...`、`devtools://theme/...`、`devtools://resources/...`，明确拒绝 `devtools://devtools/remote/...` 及外部非白名单来源。
 
 > [!WARNING]
 > **CEF `156.0.31` 实证差异：`ThreadMode::Integrated` 混合模式关闭 DevTools 限制**
@@ -696,7 +696,7 @@ pub fn print_to_pdf(
 ```rust,no_run
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
-use rust_cef_gpui::{
+use cef_rs_gpui::{
     Runtime,
     contracts::{BrowserId, BrowserOptions, ResourceResponseInfo, TrustedContentPolicy},
     custom_schemes::{

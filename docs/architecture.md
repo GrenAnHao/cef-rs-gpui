@@ -1,6 +1,6 @@
 # `cef-rs-gpui` 分层架构与运行时管线
 
-本文档按当前 **v0.2.0** 源码实现与实证状态整理（基线：Windows x64 MSVC、CEF `156.0.31+ge603d97+chromium-156.0.8078.100`、`cef-rs` `156.7.0+156.0.31` 固定提交 `7b6bf84e76e919790bd61df077e29dc4132eb5e2`、`gpui-pre =0.3.12` + [`patches/gpui-pre*`](../patches/gpui-pre)）。组件化演进的设计档案留存于 [2026-11-21 归档设计](../openspec/changes/archive/2026-11-21-componentize-gpui-cef/design.md)，后续增量规格见 [`openspec/specs/`](../openspec/specs) 及对应变更记录。
+本文档按当前源码实现与重构后的工作区布局整理（基线：Windows x64 MSVC、CEF `156.0.31+ge603d97+chromium-156.0.8078.100`、`cef-rs` `156.7.0+156.0.31` 固定提交 `7b6bf84e76e919790bd61df077e29dc4132eb5e2`、`gpui-pre =0.3.12` + [`patches/gpui-pre*`](../patches/gpui-pre)）。工作区已将 UI 框架无关核心（`crates/cef-rs-*` 与门面 `crates/cef-rs-component`）与独立 GPUI 适配器（`adapters/gpui`）解耦，下一步计划集成至 Rune（规划包名 `cef-rs-rune`，当前尚未落地）。组件化演进的设计档案留存于 [2026-11-21 归档设计](../openspec/changes/archive/2026-11-21-componentize-gpui-cef/design.md)，后续增量规格见 [`openspec/specs/`](../openspec/specs) 及对应变更记录。
 
 ---
 
@@ -14,27 +14,33 @@
 
 ---
 
-## 2. 五包分层与无环依赖
+## 2. 分层架构与无环依赖（通用组件 + 独立适配器）
+
+根 [`Cargo.toml`](../Cargo.toml) 为纯虚拟 workspace，其 `default-members` 仅包含 `crates/cef-rs-{core,runtime,helper,ui,component}` 五个零 GPUI 依赖的通用包；GPUI 适配器位于 `adapters/gpui`，示例宿主位于 `examples/gpui-demo`。
 
 ```mermaid
 flowchart TD
-    Host["宿主应用 (src/cef_example · src/component_demo · examples/bing_cn)"] --> Gpui["crates/rust-cef-gpui (CefBrowser · NativeCefBrowser · JsObjectRepository · AsyncOps)"]
-    Gpui --> Ui["crates/rust-cef-ui (UI 无关管线 SurfacePipeline · NativeSlotController · 收件箱)"]
+    Host["GPUI 宿主示例 (examples/gpui-demo: cef_example · component_demo · bing_cn)"] --> Gpui["adapters/gpui (cef-rs-gpui: CefBrowser · NativeCefBrowser · JsObjectRepository · AsyncOps)"]
+    Facade["crates/cef-rs-component (零 UI 框架依赖的通用门面重导出)"] --> Ui
+    Facade --> Runtime
+    Facade --> Core
+    Gpui --> Ui["crates/cef-rs-ui (UI 无关管线 SurfacePipeline · NativeSlotController · 收件箱)"]
     Gpui --> Patches["patches/gpui-pre + gpui-pre-windows (D3D11 SRV 直绘 · 变换 · DXGI 调优)"]
-    Gpui --> Runtime["crates/rust-cef-runtime (CEF 156.0.31 宿主 · 采集 · 策略 · Win32 菜单 · HostFind/Source)"]
+    Gpui --> Runtime["crates/cef-rs-runtime (CEF 156.0.31 宿主 · 采集 · 策略 · Win32 菜单 · HostFind/Source)"]
     Ui --> Runtime
-    Ui --> Core["crates/rust-cef-core (纯 std 契约 · 状态机 · Mailbox · 预算 · 策略类型)"]
+    Ui --> Core["crates/cef-rs-core (纯 std 契约 · 状态机 · Mailbox · 预算 · 策略类型)"]
     Runtime --> Core
-    Helper["crates/rust-cef-helper (独立零 GPUI 子进程 + PerMonitorV2 清单)"] --> Runtime
+    Helper["crates/cef-rs-helper (独立零 GPUI 子进程 cef-rs-helper.exe + PerMonitorV2 清单)"] --> Runtime
 ```
 
-| Crate | 职责与核心约束 |
+| Crate / 目录 | 职责与核心约束 |
 | --- | --- |
-| [`crates/rust-cef-core`](../crates/rust-cef-core) | 零外部依赖纯 `std` 核心契约层：配置/ID/代际、Session/Profile 状态机、有界双表面 `mailbox` 与 256 MiB 每 Browser 像素预算、输入/快捷键/滚轮模型、JS 桥接边界、Menu/Find/SourceViews 模型、HostCapabilities Trait 与可跨平台单测的状态逻辑。 |
-| [`crates/rust-cef-runtime`](../crates/rust-cef-runtime) | 零 `gpui` 依赖的原生运行时层：CEF API 哈希预检、发行/Helper 校验、`Integrated` / `Threaded` 调度、`D3d11Capture` 共享纹理池与 CPU 软件回退采集、`NativeChildHwnd` 与受管弹窗（`PopupLedger`）、`AuxiliaryResourcePolicy`（离线 DevTools）、`TrustedContentPolicy`、`CustomScheme` / `ResourceInterceptor` / `ResponseBodyFilter`、`FrameTextLedger`、`HostFindSourceBook` 与原生 Win32 `#32768` 菜单宿主。 |
-| [`crates/rust-cef-helper`](../crates/rust-cef-helper) | 零 `gpui` 依赖独立子进程可执行文件，通过 `build.rs` 嵌入 Windows 10/11 兼容声明与 `PerMonitorV2` 清单（确保 GPU 子进程在打开 DevTools 等辅助窗时感知一致）；仅接受非空 CEF `--type`，无 type 直接返回退出码 `2`。 |
-| [`crates/rust-cef-ui`](../crates/rust-cef-ui) | UI 工具包无关抽象层：帧消费与表面状态检查（`SurfacePipeline` / `SurfaceTarget`）、窗口绑定与绘制戳隔离（`binding`）、capacity-1 合并异步唤醒通道（`dispatcher`）、有界输入通道（`input`）、文件拖放状态机（`file_drag`）、IME 坐标投影（`ime_geometry`）、`NativeSlotController` 与 UI 中性 Find/Source 收件箱（`find_inbox` / `source_inbox`）。 |
-| [`crates/rust-cef-gpui`](../crates/rust-cef-gpui) | GPUI 视图集成层：[`CefBrowser`](../crates/rust-cef-gpui/src/view.rs)（OSR）、[`NativeCefBrowser`](../crates/rust-cef-gpui/src/native_view.rs)（Win32 子 `HWND`）、统一逐视图回调（[`events.rs`](../crates/rust-cef-gpui/src/events.rs)）、`ZoomGate` 反压锁、`UiComposition`、[`JsObjectRepository`](../crates/rust-cef-gpui/src/js_repository.rs)、[`async_ops`](../crates/rust-cef-gpui/src/async_ops.rs)、IMM32 + 活跃组合期临时 1×1 caret、异步 OLE 外拖、`IDropTarget` 入站拖放与 `accesskit` UIA 投影。 |
+| [`crates/cef-rs-core`](../crates/cef-rs-core) | 零外部依赖纯 `std` 核心契约层：配置/ID/代际、Session/Profile 状态机、有界双表面 `mailbox` 与 256 MiB 每 Browser 像素预算、输入/快捷键/滚轮模型、JS 桥接边界、Menu/Find/SourceViews 模型、HostCapabilities Trait 与可跨平台单测的状态逻辑。 |
+| [`crates/cef-rs-runtime`](../crates/cef-rs-runtime) | 零 `gpui` 依赖的原生运行时层：CEF API 哈希预检、发行/Helper 校验、`Integrated` / `Threaded` 调度、`D3d11Capture` 共享纹理池与 CPU 软件回退采集、`NativeChildHwnd` 与受管弹窗（`PopupLedger`）、`AuxiliaryResourcePolicy`（离线 DevTools）、`TrustedContentPolicy`、`CustomScheme` / `ResourceInterceptor` / `ResponseBodyFilter`、`FrameTextLedger`、`HostFindSourceBook` 与原生 Win32 `#32768` 菜单宿主。 |
+| [`crates/cef-rs-helper`](../crates/cef-rs-helper) | 零 `gpui` 依赖独立子进程可执行文件（`cef-rs-helper.exe`），通过 `build.rs` 嵌入 Windows 10/11 兼容声明与 `PerMonitorV2` 清单（确保 GPU 子进程在打开 DevTools 等辅助窗时感知一致）；仅接受非空 CEF `--type`，无 type 直接返回退出码 `2`。 |
+| [`crates/cef-rs-ui`](../crates/cef-rs-ui) | UI 工具包无关抽象层：帧消费与表面状态检查（`SurfacePipeline` / `SurfaceTarget`）、窗口绑定与绘制戳隔离（`binding`）、capacity-1 合并异步唤醒通道（`dispatcher`）、有界输入通道（`input`）、文件拖放状态机（`file_drag`）、IME 坐标投影（`ime_geometry`）、`NativeSlotController` 与 UI 中性 Find/Source 收件箱（`find_inbox` / `source_inbox`）。 |
+| [`crates/cef-rs-component`](../crates/cef-rs-component) | UI 工具包无关通用门面层（零 GPUI 依赖）：集中重导出 `cef_rs_core`（`core`）、`cef_rs_runtime`（`runtime`）与 `cef_rs_ui`（`ui`）的公开契约、运行时入口与无框架 UI 管线，供未来新适配器（如规划中的 `cef-rs-rune`）或非 GPUI 宿主直接依赖。 |
+| [`adapters/gpui`](../adapters/gpui)（包名 `cef-rs-gpui`） | GPUI 视图集成层：[`CefBrowser`](../adapters/gpui/src/view.rs)（OSR）、[`NativeCefBrowser`](../adapters/gpui/src/native_view.rs)（Win32 子 `HWND`）、统一逐视图回调（[`events.rs`](../adapters/gpui/src/events.rs)）、`ZoomGate` 反压锁、`UiComposition`、[`JsObjectRepository`](../adapters/gpui/src/js_repository.rs)、[`async_ops`](../adapters/gpui/src/async_ops.rs)、IMM32 + 活跃组合期临时 1×1 caret、异步 OLE 外拖、`IDropTarget` 入站拖放与 `accesskit` UIA 投影。 |
 
 ---
 
@@ -56,13 +62,13 @@ sequenceDiagram
     Note over CEF,Gpui: "仅当选择 SoftwareRequired 或调用 capture_screenshot_* 时走 OnPaint / D3D11 staging 读回"
 ```
 
-- **真零拷贝 GPU 直通（`D3d11Required`）**：[`capture/d3d11.rs`](../crates/rust-cef-runtime/src/capture/d3d11.rs) 在 CEF UI 线程于回调有效期内通过 `ID3D11Device1::OpenSharedResource1` 与 `IDXGIKeyedMutex` 将 CEF 借用纹理同步至 4 槽共享纹理池（`SHARED_TEXTURE_SLOT_COUNT = 4`），以只读租约（`SharedTextureSlotTracker`）经 `Mailbox` 交付至 GPUI。借用句柄在回调内不缓存、不跨线程传递、不擅自 `CloseHandle`。
+- **真零拷贝 GPU 直通（`D3d11Required`）**：[`capture/d3d11.rs`](../crates/cef-rs-runtime/src/capture/d3d11.rs) 在 CEF UI 线程于回调有效期内通过 `ID3D11Device1::OpenSharedResource1` 与 `IDXGIKeyedMutex` 将 CEF 借用纹理同步至 4 槽共享纹理池（`SHARED_TEXTURE_SLOT_COUNT = 4`），以只读租约（`SharedTextureSlotTracker`）经 `Mailbox` 交付至 GPUI。借用句柄在回调内不缓存、不跨线程传递、不擅自 `CloseHandle`。
 - **GPUI 直绘扩展（[`patches/gpui-pre*`](../patches/gpui-pre-windows)）**：`DirectXRenderer` 直接消费 D3D11 `ID3D11ShaderResourceView`，并原生支持表面旋转角（`-180°..+180°`）、不透明度（`Opacity`）及 `Linear` / `NearestNeighbor` 缩放采样模式；同时显式设置 `IDXGIDevice1::SetMaximumFrameLatency(1)` 与双缓冲 `DXGI_SWAP_EFFECT_FLIP_DISCARD`（支持 `FLIP_SEQUENTIAL` 回退）。
 - **显式软件回退与预算防护**：`RenderPreference::SoftwareRequired` 走 `OnPaint` 拷贝路径；无论哪种路径，`FrameSource` 均受每 Browser `256 MiB` 逻辑 CPU 像素预算（`Arc<BudgetedPixels>`）与 VIEW/POPUP 双表面分离管控，失败保留最后好帧。`capture_screenshot_bgra` / `capture_screenshot_png` 仅在显式请求时从最新帧或按需 CEF-UI D3D11 staging 读回像素。
 
 ### 3.2 Opt-in Win32 原生子窗口后端（`NativeChildHwnd`）
 
-- 创建前在 `rust-cef-core` 校验 `PixelRect` 坐标与尺寸上限（`MAX_NATIVE_COORD = 1_000_000`、`MAX_NATIVE_BOUND = 16384`）及宿主 `IsWindow(parent_hwnd)` 有效性；
+- 创建前在 `cef-rs-core` 校验 `PixelRect` 坐标与尺寸上限（`MAX_NATIVE_COORD = 1_000_000`、`MAX_NATIVE_BOUND = 16384`）及宿主 `IsWindow(parent_hwnd)` 有效性；
 - 通过 `WindowInfo::set_as_child`、`RuntimeStyle::ALLOY`、`windowless_rendering_enabled = 0` 与 `shared_texture_enabled = 0` 创建浏览器（`Client::render_handler()` 返回 `None`，零 OSR 资源分配）；
 - 创建阶段按需附加 `WS_EX_NOACTIVATE` 并于 `on_after_created` 剥离，避免抢占宿主焦点；
 - **关键关闭协议**：`RuntimeLifeSpanHandler::do_close` 对 `NativeChildHwnd` 返回 `1` 并投递 `TaskPayload::DestroyNativeChildHwnd` 在 CEF UI 线程销毁子 `HWND` 触发 `on_before_close`，避免 CEF 向宿主顶层父窗投递 `WM_CLOSE`；
@@ -95,7 +101,7 @@ stateDiagram-v2
 
 - **线程模型**：`Integrated`（主线程手动 pump，需保证在 GPUI 可变 `App` 借用外执行）与 `Threaded`（CEF 自驱 UI 线程，无手动 pump）共享同一命令队列、实例代际验证与关闭屏障。
 - **状态正交分离**：Browser 生命周期（`Creating`/`Alive`/`Closing`/`Closed`/`CreateFailed`）、页面加载（`NavigationSnapshot`）、Renderer 活性（`Starting`/`Running`/`Unresponsive`/`Terminated`）与两阶段 `BeforeUnload`（`Closing` 被拒绝时发 `CloseCancelled` 恢复 `Alive`，不改写旧 `Cancelled` ticket）各自独立记录，不混为一谈。
-- **`RuntimeBrowserBridge`**：随一次性 `BrowserAttachment` 挂载 `Weak<UiRegistry>` 与 `BrowserId`（零 GPUI 类型），支撑 `CefBrowser` 与 `NativeCefBrowser` 在不修改 `rust-cef-core` 的前提下安全向 CEF UI 线程发起 `Frame::source`/`Frame::text` 读取（`FrameTextLedger`）、OSR D3D11 截图读回及瞬态无头 CDP `Page.captureScreenshot`。
+- **`RuntimeBrowserBridge`**：随一次性 `BrowserAttachment` 挂载 `Weak<UiRegistry>` 与 `BrowserId`（零 GPUI 类型），支撑 `CefBrowser` 与 `NativeCefBrowser` 在不修改 `cef-rs-core` 的前提下安全向 CEF UI 线程发起 `Frame::source`/`Frame::text` 读取（`FrameTextLedger`）、OSR D3D11 截图读回及瞬态无头 CDP `Page.captureScreenshot`。
 
 ---
 

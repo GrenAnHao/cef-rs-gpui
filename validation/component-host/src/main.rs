@@ -37,11 +37,7 @@ mod windows {
     mod visibility;
     #[cfg(feature = "validation")]
     mod visibility_scene;
-    use gpui::{
-        App, AppContext, AsyncApp, Bounds, Context, Entity, IntoElement, Render, Window,
-        WindowBounds, WindowHandle, WindowOptions, div, prelude::*, px, rgb, size,
-    };
-    use rust_cef_gpui::{
+    use cef_rs_gpui::{
         CefBrowser, Runtime, RuntimeServices, ViewDiagnostics,
         contracts::{
             BrowserConfig, BrowserId, ProfileStorage, RenderPreference, RuntimeConfig,
@@ -53,6 +49,10 @@ mod windows {
             FrameSink, OwnedFrame, PublishResult, SurfaceKind, UiDispatcher,
         },
         runtime::{RuntimeDiagnostics, ShutdownStatus, StartError},
+    };
+    use gpui::{
+        App, AppContext, AsyncApp, Bounds, Context, Entity, IntoElement, Render, Window,
+        WindowBounds, WindowHandle, WindowOptions, div, prelude::*, px, rgb, size,
     };
     use std::{
         cell::Cell,
@@ -922,9 +922,8 @@ mod windows {
         detached: bool,
         // Host-owned fault presentation, not a default component overlay.
         fault_label: Option<&'static str>,
-        menu: Option<std::rc::Rc<std::cell::RefCell<rust_cef_gpui::DefaultMenuPresenter>>>,
-        print_confirmation:
-            Option<Entity<rust_cef_gpui::print_confirmation::PrintConfirmation>>,
+        menu: Option<std::rc::Rc<std::cell::RefCell<cef_rs_gpui::DefaultMenuPresenter>>>,
+        print_confirmation: Option<Entity<cef_rs_gpui::print_confirmation::PrintConfirmation>>,
     }
     impl Render for HostRoot {
         fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
@@ -1296,7 +1295,7 @@ mod windows {
             let entity = CefBrowser::new(attachment, window, cx)?;
             host.browser = Some(entity.clone());
             cx.notify();
-            Ok::<_, rust_cef_gpui::ViewError>(entity)
+            Ok::<_, cef_rs_gpui::ViewError>(entity)
         })?
         .map_err(|e| format!("view construction: {e:?}"))?;
         let mut menu_probe = None;
@@ -1378,7 +1377,7 @@ mod windows {
                 }
             }
             if options.menu_services_probe {
-                use rust_cef_gpui::menu::{
+                use cef_rs_gpui::menu::{
                     ContextMenuServices, MenuContextLimits, MenuLimits, MenuServiceError,
                 };
                 let nz = |n| std::num::NonZeroUsize::new(n).unwrap();
@@ -1460,7 +1459,7 @@ mod windows {
                 host.browser = None;
                 host.detached = true;
                 cx.notify();
-                Ok::<_, rust_cef_gpui::ViewError>(())
+                Ok::<_, cef_rs_gpui::ViewError>(())
             })?
             .map_err(|e| format!("view removal: {e:?}"))?;
             out.released_view = Some(update(cx, root, |_, _, cx| entity.read(cx).diagnostics())?);
@@ -1608,8 +1607,8 @@ mod windows {
         let close_deadline = Instant::now() + Duration::from_secs(10);
         while !matches!(
             handle.snapshot().state,
-            rust_cef_gpui::contracts::SessionState::Closing
-                | rust_cef_gpui::contracts::SessionState::Closed
+            cef_rs_gpui::contracts::SessionState::Closing
+                | cef_rs_gpui::contracts::SessionState::Closed
         ) {
             if Instant::now() >= close_deadline {
                 return Err("View release did not request graceful close".into());
@@ -2363,7 +2362,7 @@ mod windows {
             let initialized = (|| -> Result<(), String> {
                 menu_startup_cut(&app_options, "application-entered")?;
                 if app_options.scenario == HostScenario::MenuDefault {
-                    rust_cef_gpui::init_default_menu_ui(cx);
+                    cef_rs_gpui::init_default_menu_ui(cx);
                     menu_startup_cut(&app_options, "ui-initialized")?;
                 }
                 menu_startup_cut(&app_options, "before-open-window")

@@ -273,21 +273,21 @@ try {
     $prior = Join-Path $run 'prior-artifacts'
     New-Item -ItemType Directory -Force -Path $outside,$inputs,$prior | Out-Null
     $profileDir = Join-Path $env:CARGO_TARGET_DIR "$PocTarget/$profile"
-    foreach ($name in @('component-host.exe','rust-cef-helper.exe')) {
+    foreach ($name in @('component-host.exe','cef-rs-helper.exe')) {
         $old = Join-Path $profileDir $name
         if (Test-Path -LiteralPath $old -PathType Leaf) { Copy-Item -LiteralPath $old -Destination $prior }
     }
     Push-Location $PocRoot
     try {
-        $helperArgs = @('build','--locked','--target',$PocTarget,'-p','rust-cef-helper','--bin','rust-cef-helper')
+        $helperArgs = @('build','--locked','--target',$PocTarget,'-p','cef-rs-helper','--bin','cef-rs-helper')
         $hostArgs = @('--locked','--manifest-path','validation/component-host/Cargo.toml','--target',$PocTarget,'--bin','component-host')
         if ($Release) {
-            $helperBuild = Build-DistributionArtifact 'rust-cef-helper' ($helperArgs + '--release')
+            $helperBuild = Build-DistributionArtifact 'cef-rs-helper' ($helperArgs + '--release')
             $hostBuild = Build-DistributionArtifact 'component-host' (@('build') + $hostArgs + '--release')
-            Confirm-DistributionReleaseArtifact $helperBuild 'rust-cef-helper' $profileDir
+            Confirm-DistributionReleaseArtifact $helperBuild 'cef-rs-helper' $profileDir
             Confirm-DistributionReleaseArtifact $hostBuild 'component-host' $profileDir
         } else {
-            $helperBuild = Build-DistributionArtifact 'rust-cef-helper' $helperArgs
+            $helperBuild = Build-DistributionArtifact 'cef-rs-helper' $helperArgs
             # This host links GPUI; apply the known PDB workaround only to the dev host.
             $linkArgs = @('--','-C','link-arg=/DEBUG:NONE')
             if ($PrintConfirmationProbe) {

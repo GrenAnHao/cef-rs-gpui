@@ -254,7 +254,7 @@ version full regression or rewrite earlier evidence. See execution/round57-repor
 
 
 This standalone, non-release validation app directly depends only on
-`gpui-cef-component`, `gpui-pre = 0.3.12`, and its matching platform crate. It
+`cef-rs-gpui` (`adapters/gpui`), `gpui-pre = 0.3.12`, and its matching platform crate. It
 neither imports the PoC's private modules nor depends directly on Runtime, core,
 CEF, image, or serde. Runtime/types remain available through the component facade.
 

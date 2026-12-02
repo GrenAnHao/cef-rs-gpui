@@ -1,8 +1,8 @@
 //! Explicit paired-window pressure only. The sink retains genuine title and
 //! optionally B reload callbacks in one lane. Closed bypasses the full lane.
 use super::*;
-use rust_cef_gpui::ports::{BrowserCommand, BrowserHandle, CommandId};
-use rust_cef_gpui::test_support::{
+use cef_rs_gpui::ports::{BrowserCommand, BrowserHandle, CommandId};
+use cef_rs_gpui::test_support::{
     CommandPressure, PRESSURE_EVENT_CAPACITY, PRESSURE_TITLE_PREFIX, ProbeBrowserEvent,
     WindowPeerFlush,
 };
@@ -417,11 +417,11 @@ pub(super) async fn seed_from_live_reload(
 
 pub(super) async fn close_first(
     s: &mut Scene<'_>,
-    first: &rust_cef_gpui::ports::BrowserHandle,
+    first: &cef_rs_gpui::ports::BrowserHandle,
     peer: BrowserId,
     menu_window: Option<u64>,
     peer_flush: Option<WindowPeerFlush>,
-    find: Option<rust_cef_gpui::find::FindOperationId>,
+    find: Option<cef_rs_gpui::find::FindOperationId>,
     mixed: bool,
     print_owners: Option<[super::window_print::Owner<'_>; 2]>,
     deadline: Instant,

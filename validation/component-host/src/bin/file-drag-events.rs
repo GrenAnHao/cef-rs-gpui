@@ -15,12 +15,7 @@ mod windows {
     use super::ole_target::OwnedOleTarget;
     const OLE_TITLE: &str = "GPUI-CEF owned OLE target R58";
     const MANUAL_OLE_TITLE: &str = "OLE TARGET - do not click";
-    use gpui::{
-        App, AppContext, AsyncApp, Bounds, Context, Entity, ExternalPaths, FileDropEvent,
-        IntoElement, MouseButton, MouseUpEvent, PlatformInput, Render, WeakEntity, Window,
-        WindowBounds, WindowHandle, WindowOptions, canvas, div, point, prelude::*, px, rgb, size,
-    };
-    use rust_cef_gpui::{
+    use cef_rs_gpui::{
         CefBrowser, Runtime, RuntimeServices, UiComposition,
         contracts::{
             BrowserConfig, ProfileStorage, RenderPreference, RuntimeConfig, RuntimeFiles,
@@ -34,6 +29,11 @@ mod windows {
             UiDispatcher,
         },
         runtime::ShutdownStatus,
+    };
+    use gpui::{
+        App, AppContext, AsyncApp, Bounds, Context, Entity, ExternalPaths, FileDropEvent,
+        IntoElement, MouseButton, MouseUpEvent, PlatformInput, Render, WeakEntity, Window,
+        WindowBounds, WindowHandle, WindowOptions, canvas, div, point, prelude::*, px, rgb, size,
     };
     use std::{
         cell::Cell,
@@ -419,7 +419,7 @@ mod windows {
     fn has_dom_drop(title: &str) -> bool {
         title.split('|').any(|part| part.starts_with("drop:"))
     }
-    fn browser_id_json(id: rust_cef_gpui::contracts::BrowserId) -> String {
+    fn browser_id_json(id: cef_rs_gpui::contracts::BrowserId) -> String {
         format!("[{},{}]", id.runtime().value(), id.local())
     }
     fn digest(b: &[u8]) -> u32 {

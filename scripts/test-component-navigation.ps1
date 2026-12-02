@@ -234,7 +234,7 @@ try {
         $ErrorActionPreference = 'Continue'
         # Only the navigation probe and the real helper. No workspace-wide or
         # --bins build; unrelated binaries are not rebuilt by this stage.
-        $build = @(& cargo build --locked --target $PocTarget -p rust-cef-runtime -p rust-cef-helper --features rust-cef-runtime/test-support --bin navigation-probe --bin rust-cef-helper --message-format=json-render-diagnostics 2>&1 | Tee-Object -FilePath (Join-Path $run 'build.log') | ForEach-Object { Write-Host $_; $_ })
+        $build = @(& cargo build --locked --target $PocTarget -p cef-rs-runtime -p cef-rs-helper --features cef-rs-runtime/test-support --bin navigation-probe --bin cef-rs-helper --message-format=json-render-diagnostics 2>&1 | Tee-Object -FilePath (Join-Path $run 'build.log') | ForEach-Object { Write-Host $_; $_ })
         $buildExit = $LASTEXITCODE
         $ErrorActionPreference = 'Stop'
         if ($buildExit -ne 0) { throw "Cargo build failed: $buildExit" }
@@ -244,7 +244,7 @@ try {
         if ($line -is [string] -and $line.StartsWith('{')) { $messages += ($line | ConvertFrom-Json) }
     }
     $probeArtifact = Get-NavigationArtifact $messages 'navigation-probe'
-    $helperArtifact = Get-NavigationArtifact $messages 'rust-cef-helper'
+    $helperArtifact = Get-NavigationArtifact $messages 'cef-rs-helper'
     if (-not (Test-Path -LiteralPath $probeArtifact)) { throw "Probe artifact does not exist: $probeArtifact" }
     if (-not (Test-Path -LiteralPath $helperArtifact)) { throw "Helper artifact does not exist: $helperArtifact" }
     # Chinese characters and spaces are intentional: staging must resolve real

@@ -1,7 +1,7 @@
 //! Validation owner for the original A menu. This deliberately does not attach
 //! a presenter, activate a desktop window, or manufacture a native continuation.
 use super::*;
-use rust_cef_gpui::{
+use cef_rs_gpui::{
     ContextMenuConfig, ContextMenuRegistration,
     ports::{ContextMenuTarget, WindowBinding},
     test_support::{
@@ -17,8 +17,8 @@ pub(super) struct Pending {
     sink: Arc<MenuBridgeFixture>,
     delivery: BridgeDelivery,
     window: u64,
-    pub(super) source: Option<rust_cef_gpui::source::SourceOperationId>,
-    pub(super) find: Option<rust_cef_gpui::find::FindOperationId>,
+    pub(super) source: Option<cef_rs_gpui::source::SourceOperationId>,
+    pub(super) find: Option<cef_rs_gpui::find::FindOperationId>,
 }
 
 pub(super) struct Retired {
@@ -52,7 +52,7 @@ impl Pending {
         s: &mut Scene<'_>,
         browser: BrowserId,
         window: u64,
-        find: Option<rust_cef_gpui::find::FindOperationId>,
+        find: Option<cef_rs_gpui::find::FindOperationId>,
         deadline: Instant,
     ) -> Result<Self, String> {
         let target = WindowBinding { browser, window };

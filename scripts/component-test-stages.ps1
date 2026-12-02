@@ -16,7 +16,7 @@ function Invoke-ComponentCore([string]$TargetDirectory, [int]$Timeout) {
     $summary = @{ schema = 1; stage = 'Core'; cases = @(); tests_passed = 0; error = $null; success = $false }
     $isWindowsHost = [Environment]::OSVersion.Platform -eq [PlatformID]::Win32NT
     try {
-        $arguments = @('test', '--locked', '-p', 'rust-cef-core', '--lib', '--tests', '--no-run', '--message-format=json-render-diagnostics')
+        $arguments = @('test', '--locked', '-p', 'cef-rs-core', '--lib', '--tests', '--no-run', '--message-format=json-render-diagnostics')
         if ($isWindowsHost) { $arguments += @('--target', $PocTarget) }
         if ($TargetDirectory -or $isWindowsHost) { $arguments += @('--target-dir', (Resolve-TargetDir $TargetDirectory)) }
         Push-Location $PocRoot
@@ -24,7 +24,7 @@ function Invoke-ComponentCore([string]$TargetDirectory, [int]$Timeout) {
             $metadata = @(& cargo metadata --locked --no-deps --format-version=1)
             if ($LASTEXITCODE -ne 0) { throw 'Core metadata query failed' }
             [IO.File]::WriteAllText((Join-Path $run 'cargo-metadata.json'), ($metadata -join "`n"))
-            $packages = @(($metadata -join "`n" | ConvertFrom-Json).packages | Where-Object { $_.name -ceq 'rust-cef-core' })
+            $packages = @(($metadata -join "`n" | ConvertFrom-Json).packages | Where-Object { $_.name -ceq 'cef-rs-core' })
             if ($packages.Count -ne 1 -or @($packages[0].dependencies).Count -ne 0) {
                 throw 'Expected one dependency-free Core package'
             }

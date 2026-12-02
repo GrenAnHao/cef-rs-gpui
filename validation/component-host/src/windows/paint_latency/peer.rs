@@ -1,7 +1,7 @@
 //! The named-profile companion can share A's host or own a separate passive window.
 //! B always paints again on its original binding after A retires; timing B is explicit.
 use super::*;
-use rust_cef_gpui::{
+use cef_rs_gpui::{
     contracts::ProfileHandle,
     ports::{BrowserHandle, FrameSource},
 };

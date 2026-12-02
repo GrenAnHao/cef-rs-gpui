@@ -113,8 +113,8 @@ try {
     # Size control only; preserve test assertions and the locked graph.
     $env:CARGO_INCREMENTAL = '0'; $env:CARGO_PROFILE_DEV_DEBUG = '0'; $env:CARGO_PROFILE_TEST_DEBUG = '0'
     $PSNativeCommandUseErrorActionPreference = $false
-    $metadataArguments = @('metadata','--locked','--offline','--format-version','1','--filter-platform',$PocTarget,'--features','legacy-demo')
-    $argsForTest = @('test','--locked','--offline','--target',$PocTarget,'--workspace','--features','legacy-demo','--jobs',$Jobs)
+    $metadataArguments = @('metadata','--locked','--offline','--format-version','1','--filter-platform',$PocTarget,'--features','cef-rs-gpui-examples/legacy-demo')
+    $argsForTest = @('test','--locked','--offline','--target',$PocTarget,'--workspace','--features','cef-rs-gpui-examples/legacy-demo','--jobs',$Jobs)
     $buildArguments = $argsForTest + @('--no-run','--message-format=json-render-diagnostics')
     $summary.arguments = @{ metadata=$metadataArguments; build=$buildArguments; test=$argsForTest }
     Write-TestReport $summary.arguments (Join-Path $evidence 'invocation.json')

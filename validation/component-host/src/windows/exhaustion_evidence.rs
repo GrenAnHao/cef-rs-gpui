@@ -1,7 +1,7 @@
 //! Validation-host evidence only. It never accepts an error or calls CEF.
 //! Snapshot fields are independent observations, not a native transaction ID.
 use super::*;
-use rust_cef_gpui::{
+use cef_rs_gpui::{
     ports::CaptureFailureKind,
     test_support::{FrameProbeState, NativeFrameRejection},
 };
@@ -250,7 +250,7 @@ pub(super) fn verify_resize_prefix<'a>(
 #[cfg(test)]
 mod letterbox_tests {
     use super::*;
-    use rust_cef_gpui::contracts::RuntimeGeneration;
+    use cef_rs_gpui::contracts::RuntimeGeneration;
 
     #[test]
     fn original_letterbox_witness_requires_exact_prefix_and_terminal_retirement_counts() {
@@ -463,7 +463,7 @@ pub(super) fn retain_primary(
         (primary, Ok(())) => primary,
     }
 }
-pub(super) fn recovery_json(r: &rust_cef_gpui::runtime::FrameRecoveryDiagnostics) -> String {
+pub(super) fn recovery_json(r: &cef_rs_gpui::runtime::FrameRecoveryDiagnostics) -> String {
     let list = |v: &[u64]| {
         format!(
             "[{}]",
@@ -505,7 +505,7 @@ pub(super) fn capture_once(
     options: &Options,
     out: &mut Outcome,
     phase: &str,
-    baseline: Option<&rust_cef_gpui::runtime::FrameRecoveryDiagnostics>,
+    baseline: Option<&cef_rs_gpui::runtime::FrameRecoveryDiagnostics>,
     original: &str,
 ) {
     if out.failure_evidence_attempted {
@@ -527,7 +527,7 @@ fn save_failure(
     options: &Options,
     out: &Outcome,
     phase: &str,
-    baseline: Option<&rust_cef_gpui::runtime::FrameRecoveryDiagnostics>,
+    baseline: Option<&cef_rs_gpui::runtime::FrameRecoveryDiagnostics>,
     original: &str,
 ) -> Result<(), String> {
     let case = options
@@ -710,14 +710,14 @@ fn save_failure(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use rust_cef_gpui::contracts::RuntimeGeneration;
+    use cef_rs_gpui::contracts::RuntimeGeneration;
     #[test]
     fn actual_capture_sink_stays_fatal_and_snapshot_bounds_keep_original_identity() {
         let id = BrowserId::new(RuntimeGeneration::new(7), 3);
         let stats = Arc::new(Stats::default());
         let events = Events(stats.clone());
         let incomplete = EngineError::Capture {
-            kind: rust_cef_gpui::ports::CaptureFailureKind::IncompleteFrame,
+            kind: cef_rs_gpui::ports::CaptureFailureKind::IncompleteFrame,
             code: None,
         };
         for sequence in 1..=33 {
@@ -749,7 +749,7 @@ mod tests {
             browser: id,
             sequence: 1,
             event: BrowserEvent::CaptureFailed(EngineError::Capture {
-                kind: rust_cef_gpui::ports::CaptureFailureKind::ResizeExhausted,
+                kind: cef_rs_gpui::ports::CaptureFailureKind::ResizeExhausted,
                 code: None,
             }),
         });
@@ -777,7 +777,7 @@ mod tests {
             retain_primary(Err("primary".into()), Ok(())),
             Err("primary".into())
         );
-        let mut rec = rust_cef_gpui::runtime::FrameRecoveryDiagnostics::default();
+        let mut rec = cef_rs_gpui::runtime::FrameRecoveryDiagnostics::default();
         rec.min_spacing_us = Some(100_123);
         rec.probe_dropped = 8;
         rec.incomplete_rejected = 2;

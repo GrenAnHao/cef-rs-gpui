@@ -1,7 +1,7 @@
 //! Passive shipping-layout fixture. The separate loopback observer, not this
 //! host, judges which values the Browser read from cookie and localStorage.
 use super::{AsyncApp, Duration, Instant, PathBuf, Runtime, UiWakeReceiver, object, quote, turn};
-use rust_cef_gpui::{
+use cef_rs_gpui::{
     contracts::{ProfileConfig, ProfileHandle, ProfileStorage, TrustedContentPolicy},
     runtime::{CookieFlushStatus, ProfileState},
 };

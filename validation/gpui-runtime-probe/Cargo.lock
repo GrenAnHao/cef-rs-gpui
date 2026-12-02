@@ -695,6 +695,46 @@ dependencies = [
 ]
 
 [[package]]
+name = "cef-rs-core"
+version = "0.1.0"
+
+[[package]]
+name = "cef-rs-gpui"
+version = "0.1.0"
+dependencies = [
+ "async-channel",
+ "cef-rs-core",
+ "cef-rs-runtime",
+ "cef-rs-ui",
+ "gpui-pre",
+ "image",
+ "raw-window-handle",
+ "smallvec",
+]
+
+[[package]]
+name = "cef-rs-runtime"
+version = "0.1.0"
+dependencies = [
+ "cef",
+ "cef-rs-core",
+ "serde",
+ "serde_json",
+ "sha2",
+ "url",
+ "windows 0.61.3",
+]
+
+[[package]]
+name = "cef-rs-ui"
+version = "0.1.0"
+dependencies = [
+ "async-channel",
+ "cef-rs-core",
+ "cef-rs-runtime",
+]
+
+[[package]]
 name = "cfg-if"
 version = "1.0.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2150,11 +2190,11 @@ checksum = "85701631a9bbecf47e6d19f145e85e57767e7c50f7192d5b1bf65b5ef43cb373"
 name = "gpui-runtime-probe"
 version = "0.1.0"
 dependencies = [
+ "cef-rs-core",
+ "cef-rs-gpui",
+ "cef-rs-runtime",
  "gpui-pre",
  "gpui-pre-platform",
- "rust-cef-core",
- "rust-cef-gpui",
- "rust-cef-runtime",
  "serde",
  "serde_json",
 ]
@@ -4106,46 +4146,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9da7f59328b09405b181fee1018925fad50f157afb43c0c0f5c522c256dd5907"
 dependencies = [
  "memchr",
-]
-
-[[package]]
-name = "rust-cef-core"
-version = "0.1.0"
-
-[[package]]
-name = "rust-cef-gpui"
-version = "0.1.0"
-dependencies = [
- "async-channel",
- "gpui-pre",
- "image",
- "raw-window-handle",
- "rust-cef-core",
- "rust-cef-runtime",
- "rust-cef-ui",
- "smallvec",
-]
-
-[[package]]
-name = "rust-cef-runtime"
-version = "0.1.0"
-dependencies = [
- "cef",
- "rust-cef-core",
- "serde",
- "serde_json",
- "sha2",
- "url",
- "windows 0.61.3",
-]
-
-[[package]]
-name = "rust-cef-ui"
-version = "0.1.0"
-dependencies = [
- "async-channel",
- "rust-cef-core",
- "rust-cef-runtime",
 ]
 
 [[package]]

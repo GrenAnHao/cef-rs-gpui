@@ -530,7 +530,7 @@ try {
     try {
         # Build diagnostics remain visible; JSON is used only to select real paths.
         $ErrorActionPreference = 'Continue'
-        $build = @(& cargo build --locked --target $PocTarget -p rust-cef-runtime -p rust-cef-helper --features rust-cef-runtime/test-support --bin runtime-probe --bin rust-cef-helper --message-format=json-render-diagnostics 2>&1 | Tee-Object -FilePath (Join-Path $run 'build.log') | ForEach-Object { Write-Host $_; $_ })
+        $build = @(& cargo build --locked --target $PocTarget -p cef-rs-runtime -p cef-rs-helper --features cef-rs-runtime/test-support --bin runtime-probe --bin cef-rs-helper --message-format=json-render-diagnostics 2>&1 | Tee-Object -FilePath (Join-Path $run 'build.log') | ForEach-Object { Write-Host $_; $_ })
         $buildExit = $LASTEXITCODE
         $ErrorActionPreference = 'Stop'
         if ($buildExit -ne 0) { throw "Cargo build failed: $buildExit" }
@@ -540,7 +540,7 @@ try {
         if ($line -is [string] -and $line.StartsWith('{')) { $messages += ($line | ConvertFrom-Json) }
     }
     $hostArtifact = Get-ExecutableArtifact $messages 'runtime-probe'
-    $helperArtifact = Get-ExecutableArtifact $messages 'rust-cef-helper'
+    $helperArtifact = Get-ExecutableArtifact $messages 'cef-rs-helper'
     $bundleRoot = $run
     if ($StageBundleInTemp) {
         $bundleRoot = Resolve-PocTempDir ('component-pressure-' + (Split-Path -Leaf $run))

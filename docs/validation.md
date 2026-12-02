@@ -1,5 +1,7 @@
 # 验证记录
 
+> **历史记录说明**：下文按日期保留的重构前实证记录（`2026-11-10` 至 `2026-11-26`、`v0.1.0`/`v0.2.0`、`r459`–`r468`）如实保留当时的原始 crate 名（`rust-cef-*`、`gpui-cef-poc`）与子进程文件名（`rust-cef-helper.exe`），不做回填改写。当前源码与打包/测试命令已迁移至 `crates/cef-rs-{core,runtime,helper,ui,component}`、`adapters/gpui`（`cef-rs-gpui`）、`examples/gpui-demo`（`cef-rs-gpui-examples`）及 `cef-rs-helper.exe`；短构建输出路径仍默认为 `E:\cargo-target\gpui-cef-poc\`。
+
 ## 终态收口汇总（2026-11-26 `v0.2.0` 与 2026-11-21 `r459`–`r468`）
 
 - **`2026-11-26 / v0.2.0` 桌面 UX（Find / ViewSource / Dialogs / Downloads）、公开 SDK 与 CEF `156.0.31` Find 实证**：

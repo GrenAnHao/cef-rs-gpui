@@ -28,12 +28,12 @@
 
 use std::num::NonZeroUsize;
 
-use gpui::{AnyWindowHandle, point};
-use rust_cef_gpui::{
+use cef_rs_gpui::{
     CefBrowser, CompositionError, UiComposition, ViewDiagnostics, ViewError,
     contracts::{BrowserConfig, BrowserId, SessionState, Viewport},
     ports::{BrowserHandle, OwnedFrame},
 };
+use gpui::{AnyWindowHandle, point};
 
 use super::pointer_probe::{PointerProbe, PointerSnapshot};
 use super::*;

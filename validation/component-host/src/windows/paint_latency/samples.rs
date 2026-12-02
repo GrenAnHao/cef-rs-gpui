@@ -1,6 +1,6 @@
 //! Measure one original VIEW at a time, without crossing its GPUI window binding.
 use super::*;
-use rust_cef_gpui::ports::FrameSource;
+use cef_rs_gpui::ports::FrameSource;
 
 pub(super) struct Lane<'a> {
     pub root: WindowHandle<HostRoot>,

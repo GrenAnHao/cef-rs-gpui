@@ -1,7 +1,7 @@
 //! Metadata-only B Find owner, distinct from A's menu/Source owner. A returned
 //! Stop on the second search is not treated as a native final or retirement.
 use super::*;
-use rust_cef_gpui::{
+use cef_rs_gpui::{
     ContextMenuRegistration,
     find::{
         FindLimits, FindOperationId, FindOutcome, FindPhase, FindReceipt, FindRequest, FindResult,

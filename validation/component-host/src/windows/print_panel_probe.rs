@@ -1,12 +1,12 @@
 //! Validation only: actual GPUI confirmation panel, metadata no-job operation.
 use super::*;
-use gpui::WeakEntity;
-use rust_cef_gpui::{
+use cef_rs_gpui::{
     contracts::SessionState,
     ports::{BrowserCommand, BrowserHandle, FrameSource, WindowBinding},
     print::{PrintId, PrintOutcome, PrintPhase, PrintStatus},
     print_confirmation::{PrintConfirmation, PrintPanelError},
 };
+use gpui::WeakEntity;
 
 pub(super) struct LoadWitness {
     browser: Option<BrowserId>,

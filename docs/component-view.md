@@ -1,22 +1,24 @@
 # 公开 CefBrowser 接入与显式分发
 
-范围：Windows x64 MSVC、可信内容；`gpui-pre 0.3.12`、`gpui-component 0.9.1`、CEF `156.0.31` 与固定 `cef-rs v156.7.0+156.0.31` (`7b6bf84e76e919790bd61df077e29dc4132eb5e2`)。本文保留深层视图接入契约、`NativeChildHwnd` 与历史阶段实证留档；简洁的外部 SDK 接入与示例上手请优先参阅 [SDK 接入指南](sdk-guide.md) 与 [桌面示例指南](desktop-example.md)。
+范围：Windows x64 MSVC、可信内容；`gpui-pre 0.3.12`、`gpui-component 0.9.1`（仅 `legacy-demo`）、CEF `156.0.31` 与固定 `cef-rs v156.7.0+156.0.31` (`7b6bf84e76e919790bd61df077e29dc4132eb5e2`)。本文保留深层视图接入契约、`NativeChildHwnd` 与历史阶段实证留档；简洁的外部 SDK 接入与示例上手请优先参阅 [SDK 接入指南](sdk-guide.md) 与 [桌面示例指南](desktop-example.md)。
+
+> **历史记录说明**：下文带轮次/日期标注的阶段实证段落（如 `R53–R71`、`Round28–30`、`r461`/`r463` 及 `E:/cargo-target/gpui-cef-poc/...` 证据路径）为仓库更名重组前的历史实证留档，保留原 crate 名（如早期 `gpui-cef-component`、`rust-cef-*`）以便追溯；现行公开包为 `crates/cef-rs-{core,runtime,helper,ui,component}` 与 `adapters/gpui`（`cef-rs-gpui`）。
 
 ## Win32 原生子 `HWND` 宿主模式与选型边界（Track B / `r467`）
 
 为在保留 **OSR（`BrowserSurfaceMode::Offscreen`）为默认形态** 的前提下提供无 GPU→CPU 回读开销的 Chromium 原生 GPU SwapChain 通道（对齐本地 CefSharp 参考 `CefSharp.Wpf.HwndHost` 架构；见 `gpui-pre-windows 0.3.12` `directx_renderer.rs:816-821` 中 `draw_surfaces` 在 Windows 为空实现的约束），项目新增显式 opt-in 的 Win32 Alloy 子 `HWND` 宿主路径：
 
-- **核心契约与守卫（`crates/rust-cef-core`）**：
+- **核心契约与守卫（`crates/cef-rs-core`）**：
   - `contracts.rs` 新增 `PixelRect { x: i32, y: i32, width: u32, height: u32 }`（边界常数 `MAX_NATIVE_COORD = 1_000_000`、`MAX_NATIVE_BOUND = 16384`，校验整型溢出与范围）、`NativeChildHwndConfig { parent_hwnd: NonZeroUsize, initial_bounds: PixelRect, activate_on_creation: bool }`、`BrowserSurfaceMode::{Offscreen, NativeChildHwnd(NativeChildHwndConfig)}`（默认仍为 `Offscreen`），以及 `RuntimeSettings::windowless_rendering_enabled: bool`（默认 `true`）。同一 `Runtime` 支持混合创建 `Offscreen` 与 `NativeChildHwnd` 实例；当宿主显式设置 `RuntimeSettings::windowless_rendering_enabled = false` 时，`BrowserSurfaceMode::validate_for_runtime` 以 `CreateError::InvalidOptions` 拒绝创建 `Offscreen` 浏览器。
   - `ports.rs` 新增 `BrowserCommand::{SetNativeBounds(PixelRect), NotifyParentMoved}`；会话状态机与运行时拒绝在 `Offscreen` 上执行原生子窗边界/移动命令，并拒绝对 `NativeChildHwnd` 执行 OSR 专用控制路径。
-- **Alloy `SetAsChild`、`WS_EX_NOACTIVATE`、`DoClose` 子 `HWND` 销毁与零 OSR 开销（`crates/rust-cef-runtime`）**：
+- **Alloy `SetAsChild`、`WS_EX_NOACTIVATE`、`DoClose` 子 `HWND` 销毁与零 OSR 开销（`crates/cef-rs-runtime`）**：
   - `native_hwnd.rs` 创建前校验 `cfg!(target_os = "windows")`、`IsWindow(parent_hwnd) != 0` 与合法 `PixelRect`；通过 `WindowInfo::set_as_child`、`RuntimeStyle::ALLOY`、`windowless_rendering_enabled = 0` 与 `shared_texture_enabled = 0` 创建浏览器，并在 `!activate_on_creation` 时先附加 `WS_EX_NOACTIVATE`（对照 `D:\System Dir\Downloads\CefSharp\CefSharp.Wpf\HwndHost\ChromiumWebBrowser.cs:1514-1546`）。`on_after_created` 取回真实 `host.window_handle()` 后立即经 `GetWindowLongPtrW`/`SetWindowLongPtrW` 剥离 `WS_EX_NOACTIVATE`（对照 `ChromiumWebBrowser.cs:64-85`），避免建窗瞬间抢焦点同时允许后续正常点击聚焦。
   - `Client::render_handler()` 对 `NativeChildHwnd` 实例明确返回 `None`，完全跳过 OSR 像素槽与 D3D11 staging 纹理分配。
   - **关键关闭协议修复（`DoClose`）**：按 `.cef/146.0.9_windows_x86_64/include/cef_life_span_handler.h:189-209` 与 CefSharp `CefSharp.Wpf/HwndHost/Internals/NoCloseLifespanHandler.cs:12-25` / `CefSharp.WinForms/Handler/LifeSpanHandler.cs:69-70,131-132` / `ChromiumWebBrowser.cs:783-786`，当原生子 `HWND` 返回 `0` (`false`) 时 CEF 会向宿主顶层父窗投递 `WM_CLOSE` 并阻滞单实例关闭。`client.rs::RuntimeLifeSpanHandler::do_close` 现对 `NativeChildHwnd` 返回 `1` (`true`) 并向 CEF UI 线程投递 `TaskPayload::DestroyNativeChildHwnd`，调用 `destroy_native_child_hwnd`（校验 `IsWindow` 与 `GetParent(hwnd) == expected_parent`）只销毁 CEF 子 `HWND` 而不关闭宿主父窗口；`Offscreen` 仍保持返回 `0`。
   - **CEF UI 线程亲和性控制**：所有 `SetWindowPos`（`SWP_NOZORDER | SWP_NOACTIVATE`；隐藏时 `SW_HIDE` + `0x0` `SWP_NOMOVE`、恢复时复原边界 + `SW_SHOWNOACTIVATE`）、`ShowWindow`、`host.notify_move_or_resize_started()` 与 `host.set_focus(...)` 均通过有界命令通道收敛至持有 `browser_hwnd` 的 CEF UI 线程执行（`Integrated` 模式即主线程），避免在 GPUI 绘制闭包跨线程同步调 `SetWindowPos` 引发 Win32 消息队列死锁。
-- **UI 无关槽控制器与 GPUI 布局槽适配器（`crates/rust-cef-ui` & `crates/rust-cef-gpui`）**：
-  - `rust-cef-ui::native_slot::NativeSlotController`（零 `gpui` 依赖）负责父 `HWND` 亲和校验、物理像素 `PixelRect` 与可见性去重、`Creating -> Alive`（`EngineError::NotReady`）平滑重试及优雅隐藏关闭退场。
-  - `rust-cef-gpui::native_view::NativeCefBrowser` 通过 `raw_window_handle::HasWindowHandle` 绑定宿主 GPUI 窗口 `HWND`，在 `prepaint`/`paint` 阶段将逻辑布局边界乘以 `window.scale_factor()` 同步为物理 `PixelRect`，响应窗口最小化/多标签隐藏切换（`SetVisible(false)` 防止非活跃标签子 `HWND` 遮挡活跃页）与父窗口移动事件。
+- **UI 无关槽控制器与 GPUI 布局槽适配器（`crates/cef-rs-ui` & `adapters/gpui`）**：
+  - `cef_rs_ui::native_slot::NativeSlotController`（零 `gpui` 依赖）负责父 `HWND` 亲和校验、物理像素 `PixelRect` 与可见性去重、`Creating -> Alive`（`EngineError::NotReady`）平滑重试及优雅隐藏关闭退场。
+  - `cef_rs_gpui::native_view::NativeCefBrowser` 通过 `raw_window_handle::HasWindowHandle` 绑定宿主 GPUI 窗口 `HWND`，在 `prepaint`/`paint` 阶段将逻辑布局边界乘以 `window.scale_factor()` 同步为物理 `PixelRect`，响应窗口最小化/多标签隐藏切换（`SetVisible(false)` 防止非活跃标签子 `HWND` 遮挡活跃页）与父窗口移动事件。
 - **双模式架构对比与 Win32 子 `HWND` Airspace 限制**：
 
 | 维度 | 默认 `BrowserSurfaceMode::Offscreen` (OSR) | opt-in `BrowserSurfaceMode::NativeChildHwnd` |
@@ -33,16 +35,16 @@
 
 ## OSR CefSharp 对齐能力与多标签浏览器壳（`r466`）
 
-- **异步网页向外 OLE 拖出（默认保持 `Deny`）**：`crates/rust-cef-core/src/outbound_drag.rs` 定义 `OutboundDragPolicy::{Deny, AllowAsync}`（默认 `Deny`）、`DragOperationMask`、有界 `DraggedPayload`（text 64 KiB / HTML 256 KiB / URL 8 KiB / 32 条文件路径与脱敏 `Debug`）、`DragSessionId` 与 `BrowserCommand::FinishOutboundDrag`。启用后，`crates/rust-cef-runtime/src/outbound_drag.rs` 在 `RenderHandler::start_dragging` 同步提取有限载荷、注册单在途会话并立即返回 `1` 不阻塞 CEF 线程，通过 `BrowserEvent::StartOutboundDrag` 派发至宿主/UI；`crates/rust-cef-gpui/src/ole_drag.rs` 以零新外部依赖实现 Win32 COM `IDataObject` / `IDropSource` / `IEnumFORMATETC` 并延迟启动 UI/STA `DoDragDrop`（`Integrated` 模式在模态循环期间以非重入 16ms `WM_TIMER` 驱动 `cef_browser_shell_pump` 回调并在退场时 `KillTimer`），结束或关闭时提交 `FinishOutboundDrag` 回传 `DragSourceEndedAt`/`DragSourceSystemDragEnded`（拒收并发、错实例或过期 `drag_id`）。
-- **无障碍 UIA 树桥接**：`crates/rust-cef-core/src/accessibility.rs` 提供 `AxRole`/`AxBounds`/`AxNode`/`AxTreeSnapshot`/`AxUpdateApplier`（上限 `MAX_AX_NODES=2048`、`MAX_AX_TEXT_BYTES=1024`、`MAX_AX_CHILDREN=256`，支持 `node_id_to_clear` 与 `location_changes` 且 `Debug` 脱敏文本）；`crates/rust-cef-runtime/src/accessibility.rs` 通过 `wrap_accessibility_handler!` 与 `BrowserCommand::SetAccessibilityState(CefFeatureState)` 在回调内完成解析后单槽合并推送；`crates/rust-cef-gpui/src/accessibility.rs` 将 `AxRole` 映射为 `gpui::accesskit::Role`，在 `CefBrowser` 根元素通过 `.a11y_synthetic_children(&mut A11ySubtreeBuilder)` 按当前视口原点与缩放比例投影供 Windows UIA 消费，并在禁用/关闭时清零。
-- **独立 Profile / Frame 级 `CefURLRequest`**：`crates/rust-cef-core/src/url_request.rs` 定义 `UrlRequestTarget::{Profile, BrowserMainFrame}`、`UrlRequestSpec`（方法白名单 `GET/POST/PUT/PATCH/DELETE/HEAD`、头/体/超时边界）、`UrlRequestOutcome`、`UrlRequestLedger`（并发上限 32）及授权/Cookie/Body `Debug` 脱敏；`crates/rust-cef-runtime/src/url_request.rs` 通过 `wrap_urlrequest_client!`、`cef::urlrequest_create` 与 `Frame::create_urlrequest` 在初始和重定向 URL 均执行 `TrustedContentPolicy` 检查（越界即取消），支持非阻塞 opt-in `GetAuthCredentials`（默认拒绝）、幂等 `cancel()` 与 `cef_shutdown` 前的关闭屏障排空。
-- **多点触控 `SendTouchEvent`、`PinchEvent` 与 `NativeTouchServices`**：`crates/rust-cef-core/src/input.rs` 与 `session.rs` 新增 `BrowserTouchEvent` / `TouchEventType` / `TouchPointerType` / `BrowserCommand::TouchEvent`（有限坐标检查、`pressure` `[0.0, 1.0]` 夹逼与多点 ID 追踪）；`crates/rust-cef-runtime` 将其经 `host.send_touch_event` 分发并在 `ResetInput`/`SetFocus(false)`/关闭时为仍按下的点位合成 `Cancelled`；`crates/rust-cef-gpui` 在 `view.rs` 接入 DirectManipulation `PinchEvent` 缩放（`set_pinch_zoom_enabled`）并新增对称于 `NativeKeyboardServices` 的显式宿主持有 `NativeTouchServices`（`WM_POINTER*` / `GetPointerInfo` 路由与干净摘钩）。
-- **多标签桌面浏览器演示壳与实证路径**：`src/component_demo/cli.rs` 与 `shell.rs` 提供向后兼容的 `--browser-shell true|false`（默认 `false`），基于纯公开 `rust-cef-gpui`/`rust-cef-core` API 实现多标签切换与受控弹窗转标签、地址栏与加载条、前进/后退/刷新/停止、缩放/静音、页内查找、下载确认与进度、PDF 导出及受管 DevTools 开关；`OsrParity` 4/4（`E:\cargo-target\gpui-cef-poc\component-validation\native\05a35fbcfda2472fa03c1fde2419fd35`）、Release 回归 5/5（`E:\cargo-target\gpui-cef-poc\component-validation\component-demo\e6db7e92dcb546ee83549a2a46d458c3`）、`BrowserShell` Release 4/4（`E:\cargo-target\gpui-cef-poc\component-validation\browser-shell\5e5545092c7745b990f981f8ceda4e40`）与封存包 `E:\gpui-cef-component-validation-f66a95cc\r466\evidence\` 均已实证通过。
+- **异步网页向外 OLE 拖出（默认保持 `Deny`）**：`crates/cef-rs-core/src/outbound_drag.rs` 定义 `OutboundDragPolicy::{Deny, AllowAsync}`（默认 `Deny`）、`DragOperationMask`、有界 `DraggedPayload`（text 64 KiB / HTML 256 KiB / URL 8 KiB / 32 条文件路径与脱敏 `Debug`）、`DragSessionId` 与 `BrowserCommand::FinishOutboundDrag`。启用后，`crates/cef-rs-runtime/src/outbound_drag.rs` 在 `RenderHandler::start_dragging` 同步提取有限载荷、注册单在途会话并立即返回 `1` 不阻塞 CEF 线程，通过 `BrowserEvent::StartOutboundDrag` 派发至宿主/UI；`adapters/gpui/src/ole_drag.rs` 以零新外部依赖实现 Win32 COM `IDataObject` / `IDropSource` / `IEnumFORMATETC` 并延迟启动 UI/STA `DoDragDrop`（`Integrated` 模式在模态循环期间以非重入 16ms `WM_TIMER` 驱动 `cef_browser_shell_pump` 回调并在退场时 `KillTimer`），结束或关闭时提交 `FinishOutboundDrag` 回传 `DragSourceEndedAt`/`DragSourceSystemDragEnded`（拒收并发、错实例或过期 `drag_id`）。
+- **无障碍 UIA 树桥接**：`crates/cef-rs-core/src/accessibility.rs` 提供 `AxRole`/`AxBounds`/`AxNode`/`AxTreeSnapshot`/`AxUpdateApplier`（上限 `MAX_AX_NODES=2048`、`MAX_AX_TEXT_BYTES=1024`、`MAX_AX_CHILDREN=256`，支持 `node_id_to_clear` 与 `location_changes` 且 `Debug` 脱敏文本）；`crates/cef-rs-runtime/src/accessibility.rs` 通过 `wrap_accessibility_handler!` 与 `BrowserCommand::SetAccessibilityState(CefFeatureState)` 在回调内完成解析后单槽合并推送；`adapters/gpui/src/accessibility.rs` 将 `AxRole` 映射为 `gpui::accesskit::Role`，在 `CefBrowser` 根元素通过 `.a11y_synthetic_children(&mut A11ySubtreeBuilder)` 按当前视口原点与缩放比例投影供 Windows UIA 消费，并在禁用/关闭时清零。
+- **独立 Profile / Frame 级 `CefURLRequest`**：`crates/cef-rs-core/src/url_request.rs` 定义 `UrlRequestTarget::{Profile, BrowserMainFrame}`、`UrlRequestSpec`（方法白名单 `GET/POST/PUT/PATCH/DELETE/HEAD`、头/体/超时边界）、`UrlRequestOutcome`、`UrlRequestLedger`（并发上限 32）及授权/Cookie/Body `Debug` 脱敏；`crates/cef-rs-runtime/src/url_request.rs` 通过 `wrap_urlrequest_client!`、`cef::urlrequest_create` 与 `Frame::create_urlrequest` 在初始和重定向 URL 均执行 `TrustedContentPolicy` 检查（越界即取消），支持非阻塞 opt-in `GetAuthCredentials`（默认拒绝）、幂等 `cancel()` 与 `cef_shutdown` 前的关闭屏障排空。
+- **多点触控 `SendTouchEvent`、`PinchEvent` 与 `NativeTouchServices`**：`crates/cef-rs-core/src/input.rs` 与 `session.rs` 新增 `BrowserTouchEvent` / `TouchEventType` / `TouchPointerType` / `BrowserCommand::TouchEvent`（有限坐标检查、`pressure` `[0.0, 1.0]` 夹逼与多点 ID 追踪）；`crates/cef-rs-runtime` 将其经 `host.send_touch_event` 分发并在 `ResetInput`/`SetFocus(false)`/关闭时为仍按下的点位合成 `Cancelled`；`adapters/gpui`（`cef-rs-gpui`）在 `view.rs` 接入 DirectManipulation `PinchEvent` 缩放（`set_pinch_zoom_enabled`）并新增对称于 `NativeKeyboardServices` 的显式宿主持有 `NativeTouchServices`（`WM_POINTER*` / `GetPointerInfo` 路由与干净摘钩）。
+- **多标签桌面浏览器演示壳与实证路径**：`examples/gpui-demo/src/component_demo/cli.rs` 与 `shell.rs` 提供向后兼容的 `--browser-shell true|false`（默认 `false`），基于纯公开 `cef-rs-gpui`/`cef-rs-core` API 实现多标签切换与受控弹窗转标签、地址栏与加载条、前进/后退/刷新/停止、缩放/静音、页内查找、下载确认与进度、PDF 导出及受管 DevTools 开关；`OsrParity` 4/4（`E:\cargo-target\gpui-cef-poc\component-validation\native\05a35fbcfda2472fa03c1fde2419fd35`）、Release 回归 5/5（`E:\cargo-target\gpui-cef-poc\component-validation\component-demo\e6db7e92dcb546ee83549a2a46d458c3`）、`BrowserShell` Release 4/4（`E:\cargo-target\gpui-cef-poc\component-validation\browser-shell\5e5545092c7745b990f981f8ceda4e40`）与封存包 `E:\gpui-cef-component-validation-f66a95cc\r466\evidence\` 均已实证通过。
 
 ## 有界 JS 桥接与双进程自定义 Scheme（`r464`）
 
-- `crates/rust-cef-core` 提供 `js_bridge`（256 KiB 脚本/JSON 载荷上限、32 层嵌套深度、`EvalRequestId` + 64 槽有界 `EvalLedger`，`Debug` 脱敏脚本与异常正文）与 `custom_schemes`（16 个上限、保留协议 `http`/`https`/`file`/`data`/`javascript`/`blob`/`about`/`chrome`/`devtools` 等配置期拒绝、权威开关 `rust-cef-custom-schemes` 禁止主机命令注入）。
-- `crates/rust-cef-runtime` 在 `BrowserProcessHandler::on_before_child_process_launch` 剥离不可信同名开关并下发序列化自定义 Scheme，同时在 `helper_app::HelperApp` 渲染端（零 GPUI 依赖）完成一致的 `on_register_custom_schemes` 与 opt-in V8 `window.rustCef`（经 `Object.freeze(globalThis.rustCef)` 冻结）注入，仅在 `JsBridgeConfig::enabled` 且精确匹配允许来源时暴露 `postMessage`/`onMessage`，不引入任何反射 RPC 或 WCF 语义。
+- `crates/cef-rs-core` 提供 `js_bridge`（256 KiB 脚本/JSON 载荷上限、32 层嵌套深度、`EvalRequestId` + 64 槽有界 `EvalLedger`，`Debug` 脱敏脚本与异常正文）与 `custom_schemes`（16 个上限、保留协议 `http`/`https`/`file`/`data`/`javascript`/`blob`/`about`/`chrome`/`devtools` 等配置期拒绝、权威开关 `rust-cef-custom-schemes` 禁止主机命令注入）。
+- `crates/cef-rs-runtime` 在 `BrowserProcessHandler::on_before_child_process_launch` 剥离不可信同名开关并下发序列化自定义 Scheme，同时在 `helper_app::HelperApp` 渲染端（零 GPUI 依赖）完成一致的 `on_register_custom_schemes` 与 opt-in V8 `window.rustCef`（经 `Object.freeze(globalThis.rustCef)` 冻结）注入，仅在 `JsBridgeConfig::enabled` 且精确匹配允许来源时暴露 `postMessage`/`onMessage`，不引入任何反射 RPC 或 WCF 语义。
 - Profile 自定义 Scheme 工厂（`scheme_handlers.rs`）支持有界内存表与规范路径隔离的本地目录分发（在 `Url::parse` 归一化之前拒绝原始 `.`/`..`，结合百分比解码、`\\`/`:`/`\0`、symlink 与 `FILE_ATTRIBUTE_REPARSE_POINT` NTFS 联接点校验），并受 `TrustedContentPolicy::allowed_origins` 门禁与共享 `post_policy_io_barrier` / `post_scheme_io_barrier` 约束；`Runtime::set_resource_interceptor` 仅在许可来源之后触发。
 - `CefBrowser` 公开 `execute_javascript`、`evaluate_script`、`post_js_message`、`set_on_js_message`、`set_on_eval_completed`，通过独立于 `take_ux_events` 的 `BrowserHandle::take_js_events()` 分发消息，避免高频 tooltip/status 挤占求值结果；`gpui-cef-component-demo --page js-bridge` 提供 `app://demo` 离线双工演示（默认 `--page demo` 保持被动冒烟不变）。
 - 待决 `EvaluateScript` 纳入浏览器生命周期与关闭屏障，在 `NavigationRequested { is_main_frame: true }`、`LoadStarted { is_main_frame: true }`、`renderer_terminated`、`Force` 关闭及超时时唯一终结并丢弃迟到 IPC。
@@ -159,9 +161,9 @@ R62/Goal34–35当前case d91f60d5b115413c9835f02159556da2 target35892/source661
 拒绝项（`menu_bridge::tests::structural_ids_are_refused_unless_the_host_opted_in`）。
 
 默认 presenter 的架构与接入要求：
-- 五包解耦架构：`rust-cef-core`（纯 `std`）→ `rust-cef-runtime`（CEF 146.0.9 + Win32 原生菜单）→ `rust-cef-ui`（零 GPUI 依赖的 `SurfacePipeline` / `SurfaceTarget` 与菜单呈现管线）→ `rust-cef-gpui`（薄 GPUI 适配层）；`rust-cef-helper` 为独立子进程并嵌入 Windows 10/11 + `PerMonitorV2` 清单（对照 `CefSharp.BrowserSubprocess/app.manifest:1-45`）。
-- 底层菜单展示已从 GPUI 解耦至框架无关的 `rust_cef_runtime::win32_menu::Win32ContextMenuHost`（零 GPUI 依赖，无第三方 UI 库初始化，`init_default_menu_ui` 为兼容空操作）。它通过同线程 `HWND_MESSAGE` 辅助窗把 `CreatePopupMenu` / `InsertMenuItemW` / `TrackPopupMenuEx` 调度到顶层 Win32 消息循环执行，原生支持 CEF `&` 助记符、禁用/勾选/单选/分隔线与系统右侧级联子菜单，并可通过 `EndMenu` + `WM_CANCELMODE` 随时取消退出。未来迁移到其他 Rust UI 渲染层时，可直接复用 `rust_cef_ui` 与 `rust_cef_runtime::win32_menu` 并传入宿主 `HWND` 与屏幕坐标。
-- `DefaultMenuPresenter`（位于 `rust-cef-gpui`）仅保留极薄的 GPUI 适配层（经 `raw-window-handle` 取 `HWND`、将视图 DIP 锚点转为屏幕像素、`element()` 返回 `None`，并提供 `set_layout_observer` 在 `TrackPopupMenuEx` 模态期间观测真实 `#32768` 菜单矩形）。宿主窗口必须处于**活动**状态，窗口失活或退场时立即取消并回 `Cancel`。菜单终结（`Cancel`/`Select` 的精确一次应答）与动作结果（Find 是否真的开始、DevTools 是否真的关联）是两个独立信号，收据里分别记录。
+- 通用核心 + 独立适配器解耦架构：`cef-rs-core`（纯 `std`）→ `cef-rs-runtime`（CEF `156.0.31` + Win32 原生菜单）→ `cef-rs-ui`（零 GPUI 依赖的 `SurfacePipeline` / `SurfaceTarget` 与菜单呈现管线）→ 通用门面 `cef-rs-component`（零 GPUI 依赖重导出）与独立 GPUI 适配层 `adapters/gpui`（`cef-rs-gpui`）；`cef-rs-helper` 为独立子进程（`cef-rs-helper.exe`）并嵌入 Windows 10/11 + `PerMonitorV2` 清单（对照 `CefSharp.BrowserSubprocess/app.manifest:1-45`）。
+- 底层菜单展示已从 GPUI 解耦至框架无关的 `cef_rs_runtime::win32_menu::Win32ContextMenuHost`（零 GPUI 依赖，无第三方 UI 库初始化，`init_default_menu_ui` 为兼容空操作）。它通过同线程 `HWND_MESSAGE` 辅助窗把 `CreatePopupMenu` / `InsertMenuItemW` / `TrackPopupMenuEx` 调度到顶层 Win32 消息循环执行，原生支持 CEF `&` 助记符、禁用/勾选/单选/分隔线与系统右侧级联子菜单，并可通过 `EndMenu` + `WM_CANCELMODE` 随时取消退出。未来迁移到其他 Rust UI 渲染层（如规划中的 Rune 适配器 `cef-rs-rune`）时，可直接复用 `cef-rs-component`（`cef_rs_ui` 与 `cef_rs_runtime::win32_menu`）并传入宿主 `HWND` 与屏幕坐标。
+- `DefaultMenuPresenter`（位于 `adapters/gpui` / `cef-rs-gpui`）仅保留极薄的 GPUI 适配层（经 `raw-window-handle` 取 `HWND`、将视图 DIP 锚点转为屏幕像素、`element()` 返回 `None`，并提供 `set_layout_observer` 在 `TrackPopupMenuEx` 模态期间观测真实 `#32768` 菜单矩形）。宿主窗口必须处于**活动**状态，窗口失活或退场时立即取消并回 `Cancel`。菜单终结（`Cancel`/`Select` 的精确一次应答）与动作结果（Find 是否真的开始、DevTools 是否真的关联）是两个独立信号，收据里分别记录。
 - 受管 DevTools 渲染与资源策略：`AuxiliaryRequests::resource_request_handler` 返回无状态 IO 线程安全的 `AuxiliaryResourcePolicy`（对照 `CefSharp/Handler/IRequestHandler.cs:63-74` 与 `IRequestContextHandler.cs:23-25`），仅放行离线内建 `devtools://devtools/bundled/...`、`devtools://theme/...`、`devtools://resources/...`，避免回落到 `RuntimeRequestContextHandler` 被 `TrustedContentPolicy` 误拦导致 DevTools 空白；`RuntimeRequestContextHandler` 仅对 `browser.is_none()` 且 initiator 严格为 `devtools://devtools` 的离线内建 worker 资源放行同一无状态策略，远程前端（`devtools://devtools/remote/...`）及一切未授权外网请求保持拒绝。
 
 实机证据（真实 Win32 输入与原生探针，Integrated/Threaded × Software/D3d11 四格）：
@@ -459,10 +461,10 @@ UI负责从真实生命周期invalidate/retire；响应接纳is_current只是观
 
 ## 公开签名与所有权
 
-原单包 `gpui-cef-component` 已拆分为 UI 无关的 `rust-cef-ui` 与薄 GPUI 适配层 `rust-cef-gpui`，宿主直接从 `rust_cef_gpui` 导入公开 API：
+原单包原型已拆分为 UI 无关通用核心（`crates/cef-rs-{core,runtime,helper,ui}` 及门面 `crates/cef-rs-component`）与独立 GPUI 适配层 `adapters/gpui`（`cef-rs-gpui`），GPUI 宿主直接从 `cef_rs_gpui` 导入公开 API：
 
 ```rust,ignore
-use rust_cef_gpui::{CefBrowser, Runtime, RuntimeServices};
+use cef_rs_gpui::{CefBrowser, Runtime, RuntimeServices};
 
 let handle = runtime.create_browser(browser_config)?;
 let attachment = runtime.attach_browser(&handle)?;
@@ -506,7 +508,7 @@ Runtime在自己的registry以完整RuntimeGeneration+BrowserId、排水/生命�
 
 ```rust,ignore
 use std::num::NonZeroUsize;
-use rust_cef_gpui::UiComposition;
+use cef_rs_gpui::UiComposition;
 
 let mut composition = UiComposition::new(NonZeroUsize::new(2).unwrap());
 // 所属窗口可访问时登记；只保存 WeakEntity、真实 WindowHandle 和共享令牌。
@@ -535,7 +537,7 @@ Entity release 先退役，再将 owned cleanup 数据交给一次 App.defer，�
 固定 GPUI Windows 主循环的私有 KEYDOWN 预翻译并不覆盖 CEF 手动 pump 取出消息的路径。新适配由宿主显式持有，不改变 `CefBrowser::new` 或 `UiComposition`：
 
 ```rust,ignore
-use rust_cef_gpui::NativeKeyboardServices;
+use cef_rs_gpui::NativeKeyboardServices;
 use std::num::NonZeroUsize;
 
 // App update 内创建；容量是 View 路由数，最多256，不是新的输入队列。
@@ -677,16 +679,16 @@ pwsh -NoProfile -File scripts/test-component-host.ps1 -Scenario Popup `
 
 ## 公开 JS Object Repository SDK 与异步/截图 API
 
-`rust_cef_gpui` 公开导出 [`js_repository`](../crates/rust-cef-gpui/src/js_repository.rs) 与 [`async_ops`](../crates/rust-cef-gpui/src/async_ops.rs)，使业务宿主无需直接接触底层 CEF 指针或依赖外部 JSON/Base64 crate 即可完成双向对象绑定与页面求值/截图：
+`cef_rs_gpui` 公开导出 [`js_repository`](../adapters/gpui/src/js_repository.rs) 与 [`async_ops`](../adapters/gpui/src/async_ops.rs)，使业务宿主无需直接接触底层 CEF 指针或依赖外部 JSON/Base64 crate 即可完成双向对象绑定与页面求值/截图：
 
-### 1. JS Object Repository (`rust_cef_gpui::js_repository`)
+### 1. JS Object Repository (`cef_rs_gpui::js_repository`)
 
 - **核心类型**：`JsObjectRepository`、`JsBindingSettings`、`JsBindingOptions`、`JsNameConverter`、`BoundObject`、`BoundProperty`、`JsValue`、`JsDate`、`JsCallbackHandle`、`CallbackReplyKind`、`PostMessageEvent`，以及无外部依赖的有界 RFC-8259 JSON 解析/编码器 `JsonVal` / `JsonParser` / `parse_json`。
 - **可配置全局命名与风格**：通过 `JsBindingSettings::global_object_name` 与 `JsRepositoryMethodStyle`（`AutoByGlobalName` / `CamelCase` / `PascalCase`）调用 `repo.apply_to_runtime(&runtime)`（即 `Runtime::set_js_repository_settings`）在渲染进程暴露自定义全局对象；未显式覆盖时保留默认兼容别名（`window['cef-rs-gpui']` / `window.CefRsGpui` / `window.cefRsGpui`）。
 - **完整生命周期与回调清理**：支持 `BindObjectAsync`（含 `NotifyIfAlreadyBound` / `IgnoreCache`）、`DeleteBoundObject`、`IsObjectCached`、`RemoveObjectFromCache`、`PostMessage`、延迟 `ResolveObject`、`ObjectBoundInJavascript` / `ObjectsBoundInJavascript` 通知、`__cefCbId` / `cbResult` JS 回调及 `__cefDateMs` / `__cefLocalDate` 日期往返，并在 `purge_browser` / `purge_context` 时释放未完成状态。
 
 ```rust,no_run
-use rust_cef_gpui::{
+use cef_rs_gpui::{
     BoundObject, JsBindingSettings, JsObjectRepository, JsValue, Runtime, ports::EngineError,
 };
 
@@ -727,7 +729,7 @@ fn configure_js_bridge(runtime: &Runtime) -> Result<JsObjectRepository, EngineEr
 
 ### 3. 宿主发起的 Find 与 View Source（`Runtime::find` / `stop_finding` / `view_source`）
 
-[`crates/rust-cef-runtime/src/host_find_source.rs`](../crates/rust-cef-runtime/src/host_find_source.rs) 为外部宿主和 `--context-menu false` / `NativeChildHwnd` 场景暴露直接的页面查找与查看源码入口：
+[`crates/cef-rs-runtime/src/host_find_source.rs`](../crates/cef-rs-runtime/src/host_find_source.rs) 为外部宿主和 `--context-menu false` / `NativeChildHwnd` 场景暴露直接的页面查找与查看源码入口：
 
 - **API 与接收器**：`Runtime::set_find_sink` / `Runtime::set_source_viewer` 注册直接接收器（若已挂载 OSR `ContextMenuRegistration` 则同步复用现有 `FindServices` / `SourceViewServices` 收件箱），由 `Runtime::find(browser, search_text, forward, match_case, find_next)`、`Runtime::stop_finding(browser, clear_selection)` 与 `Runtime::view_source(browser)` 驱动。
 - **有界严格串行不变量**：空字符串返回 `EngineError::InvalidRequest`；单 Browser 仅允许 1 个在途 `FindOperationId`，在途或隔离期间（`quarantined`）返回 `EngineError::Backpressure`；旧序号回调被丢弃，未知高 ID 触发浏览器级隔离，绝不把迟到回调误归属于新请求。

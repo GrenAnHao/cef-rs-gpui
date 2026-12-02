@@ -1,7 +1,7 @@
 //! Holds only an owned marker for the real cookie-store callback. This test
 //! does not suspend disk work, retain a CEF wrapper, or inject a completion.
 use super::*;
-use rust_cef_gpui::{
+use cef_rs_gpui::{
     contracts::ProfileHandle,
     runtime::{
         CookieFlushStatus, CookieFlushTicket, ProfileCreateError, ProfileState, ShutdownError,

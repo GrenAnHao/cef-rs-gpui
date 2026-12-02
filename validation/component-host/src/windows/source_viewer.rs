@@ -2,14 +2,14 @@
 //! Synthetic CEF context-menu button messages, no OS input/foreground operation.
 use super::pointer_probe::{PointerProbe, WindowInfo};
 use super::*;
-use gpui::{Focusable, point};
-use rust_cef_gpui::{
+use cef_rs_gpui::{
     ContextMenuConfig, ContextMenuServices, MenuUiUpdate, SourceUiStatus, SourceViewOptions,
     SourceViewServices,
     contracts::SessionState,
     menu::{ContextMenuResponse, MenuContextLimits, MenuLimits},
     source::{SourceOutcome, SourcePhase, SourceViewLimits},
 };
+use gpui::{Focusable, point};
 use std::num::NonZeroUsize;
 #[link(name = "user32")]
 unsafe extern "system" {
@@ -205,7 +205,7 @@ pub(super) async fn body(
         let focus = entity.read(cx).focus_handle(cx);
         window.focus(&focus, cx);
         cx.notify();
-        Ok::<_, rust_cef_gpui::ViewError>(entity)
+        Ok::<_, cef_rs_gpui::ViewError>(entity)
     })?
     .map_err(|e| format!("source view construction: {e:?}"))?;
     let weak = entity.downgrade();
@@ -476,7 +476,7 @@ pub(super) async fn body(
                 host.browser = None;
                 host.detached = true;
                 cx.notify();
-                Ok::<_, rust_cef_gpui::ViewError>(view.read(cx).diagnostics())
+                Ok::<_, cef_rs_gpui::ViewError>(view.read(cx).diagnostics())
             })?
             .map_err(|e| format!("source original View image release: {e:?}"))?,
         );

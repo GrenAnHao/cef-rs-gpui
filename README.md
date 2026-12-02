@@ -16,27 +16,27 @@ This is currently a Windows x64 MSVC host only. Cross-platform support is planne
 | Behavioral reference | CefSharp `156.0.15` |
 | Repo source license | [MIT](LICENSE) |
 
-The workspace root package is still named `gpui-cef-poc` (currently `0.2.0`). The libraries you would depend on are the `rust-cef-*` crates in this repository. They are **not** published on crates.io (`publish = false`).
+The repository root is a pure virtual Cargo workspace (no root `[package]`; its `default-members` are the five framework-agnostic `crates/cef-rs-*` crates with zero GPUI dependencies). The libraries you depend on are `crates/cef-rs-component` (the UI-agnostic facade re-exporting `cef-rs-core`, `cef-rs-runtime`, and `cef-rs-ui`, all `0.1.0`) and the GPUI adapter `adapters/gpui` (`cef-rs-gpui`, `0.1.0`). The GPUI desktop demos live in `examples/gpui-demo` (`cef-rs-gpui-examples`, `0.2.0`). None of these crates are published on crates.io (`publish = false`).
 
 > **Limitations (read this first)**
 >
-> - **Windows x64 only for now.** Cross-platform support will be started after the Windows host is stable. `rust-cef-core` can run its pure-`std` unit tests on Linux and macOS; that is not a Linux/macOS CEF backend.
+> - **Windows x64 only for now.** Cross-platform support will be started after the Windows host is stable. `cef-rs-core` can run its pure-`std` unit tests on Linux and macOS, and the default framework-agnostic crates pass `cargo check --locked` there with Windows x64-only runtime modules `cfg`-gated out by design; that is not a Linux/macOS CEF backend.
 > - The zero-copy OSR path **requires the bundled local patches** to `gpui-pre` `0.3.12` (`patches/gpui-pre` and `patches/gpui-pre-windows`, applied via `[patch.crates-io]` in the workspace `Cargo.toml`).
 > - The first build exports the Windows x64 CEF `156.0.31` runtime into `.cef/156.0.31_windows_x86_64`. Reserve **several GB** of disk, and have Git, CMake, and a native Ninja binary available.
 > - Default is **`no_sandbox=1`**, matching CefSharp's common development default. Use it only with built-in or otherwise **trusted** content. Do not treat this as a hardened browser for arbitrary untrusted pages unless you enable the Chromium sandbox and tighten `TrustedContentPolicy` and helper-process distribution.
 > - **Not on crates.io.** Depend on this repo by git or path, and keep the `gpui-pre` patches.
 > - This project is an open-source component and desktop examples. It is **not** claimed to be production-ready.
-> - There is **no Rune adapter yet.** The current UI host is GPUI only.
+> - There is **no Rune adapter yet.** The current UI host is GPUI only (a future Rune adapter is planned as `cef-rs-rune`, not yet created).
 
 ## Status and next step
 
-The supported UI host today is [GPUI](https://gpui.rs/). The **next step** is to integrate this CEF component into [Rune](https://github.com/anomalyco/rune) (`anomalyco/rune`). That work has **not landed**. This repository does not yet include a Rune backend, example, or documented integration path. Do not expect `cargo` to build a Rune host from this tree.
+The supported UI host today is [GPUI](https://gpui.rs/) (`adapters/gpui`, package `cef-rs-gpui`). The **next step** is to integrate the framework-agnostic CEF component (`crates/cef-rs-component`) into [Rune](https://github.com/anomalyco/rune) (`anomalyco/rune`) via a future `cef-rs-rune` adapter. That work has **not landed**. This repository does not yet include an `adapters/rune` directory, Rune backend, example, or documented integration path. Do not expect `cargo` to build a Rune host from this tree.
 
 ### Downloads (prebuilt Windows x64)
 
 [Release v0.2.0](https://github.com/GrenAnHao/cef-rs-gpui/releases/tag/v0.2.0) is published. These archives are **Windows x64 only**.
 
-The tag-push path of [`.github/workflows/release.yml`](.github/workflows/release.yml) packages `gpui-cef-example` and `gpui-cef-component-demo` with [`scripts/package-component.ps1`](scripts/package-component.ps1). Each zip contains that script's output for one host: the host executable, `rust-cef-helper.exe`, the CEF runtime files the script copies, and `component-runtime.json`. The same workflow publishes a `.sha256` file for each zip and [`SHA256SUMS.txt`](https://github.com/GrenAnHao/cef-rs-gpui/releases/download/v0.2.0/SHA256SUMS.txt).
+The tag-push path of [`.github/workflows/release.yml`](.github/workflows/release.yml) packages `gpui-cef-example` and `gpui-cef-component-demo` with [`scripts/package-component.ps1`](scripts/package-component.ps1). Each zip contains that script's output for one host: the host executable, the CEF subprocess helper executable, the CEF runtime files the script copies, and `component-runtime.json`. Note that the published `v0.2.0` zips below were built before the crate rename and still contain `rust-cef-helper.exe`, whereas current source and `scripts/package-component.ps1` build and package `cef-rs-helper.exe`. The same workflow publishes a `.sha256` file for each zip and [`SHA256SUMS.txt`](https://github.com/GrenAnHao/cef-rs-gpui/releases/download/v0.2.0/SHA256SUMS.txt).
 
 - [`cef-rs-gpui-example-win-x64-0.2.0.zip`](https://github.com/GrenAnHao/cef-rs-gpui/releases/download/v0.2.0/cef-rs-gpui-example-win-x64-0.2.0.zip) — `gpui-cef-example` ([`.sha256`](https://github.com/GrenAnHao/cef-rs-gpui/releases/download/v0.2.0/cef-rs-gpui-example-win-x64-0.2.0.zip.sha256))
 - [`cef-rs-gpui-component-demo-win-x64-0.2.0.zip`](https://github.com/GrenAnHao/cef-rs-gpui/releases/download/v0.2.0/cef-rs-gpui-component-demo-win-x64-0.2.0.zip) — `gpui-cef-component-demo` ([`.sha256`](https://github.com/GrenAnHao/cef-rs-gpui/releases/download/v0.2.0/cef-rs-gpui-component-demo-win-x64-0.2.0.zip.sha256))
@@ -142,7 +142,7 @@ From the repository root in PowerShell 5.1 or 7+:
 .\scripts\run-example.ps1 -Release -SmokeSeconds 8
 ```
 
-`run-example.ps1` builds `gpui-cef-example` and `rust-cef-helper`, stages a bundle, and launches it. After a staged Release build you can also start the unpacked exe (it looks for the CEF runtime and `rust-cef-helper.exe` next to itself):
+`run-example.ps1` builds `gpui-cef-example` (from `examples/gpui-demo`) and `cef-rs-helper`, stages a bundle, and launches it. After a staged Release build you can also start the unpacked exe (it looks for the CEF runtime and `cef-rs-helper.exe` next to itself):
 
 ```powershell
 .\scripts\run-example.ps1 -Release -StagingRoot .\dist -BuildOnly
@@ -151,7 +151,7 @@ From the repository root in PowerShell 5.1 or 7+:
 
 Full flags, shortcuts (`Ctrl+F` / `F3` / `Ctrl+U` / `Esc`), and Windows build FAQ: [docs/desktop-example.md](docs/desktop-example.md).
 
-### 2. Online browsing example (`examples/bing_cn.rs`)
+### 2. Online browsing example (`examples/gpui-demo/examples/bing_cn.rs`)
 
 ```powershell
 # Default D3D11 zero-copy OSR, loads https://cn.bing.com/
@@ -165,7 +165,7 @@ Full flags, shortcuts (`Ctrl+F` / `F3` / `Ctrl+U` / `Esc`), and Windows build FA
 
 ### 3. Component demo host (`gpui-cef-component-demo`)
 
-This is the workspace default binary (`default-run`).
+This is the default binary (`default-run`) of `examples/gpui-demo` (`cef-rs-gpui-examples`).
 
 ```powershell
 .\scripts\run.ps1
@@ -184,10 +184,14 @@ Packaging layout, helper process, and `component-runtime.json`: [docs/component-
 
 ```powershell
 # Pure contract layer (Windows / Linux / macOS)
-cargo test --locked -p rust-cef-core
+cargo test --locked -p cef-rs-core
 
-# GPUI view, ZoomGate, IME, and input tests
-cargo test --locked -p rust-cef-gpui --lib
+# Framework-agnostic default workspace members (zero GPUI deps; compiles on Windows / Linux / macOS,
+# with Windows x64-only runtime re-exports gated behind `cfg(all(target_os = "windows", target_arch = "x86_64"))`)
+cargo check --locked
+
+# GPUI adapter view, ZoomGate, IME, and input tests
+cargo test --locked -p cef-rs-gpui --lib
 
 # Scripted format and core checks (does not build the GUI)
 .\scripts\check.ps1
@@ -200,17 +204,19 @@ Integration and release-level scripts are documented in [docs/validation.md](doc
 ## Repository layout and further docs
 
 ```text
-  Host apps    src/cef_example/   examples/bing_cn.rs   src/component_demo/
-                      │
-  rust-cef-gpui       GPUI views: CefBrowser / NativeCefBrowser / events / IME / OLE
-                      └── patches/gpui-pre, patches/gpui-pre-windows
-  rust-cef-ui         UI-toolkit-agnostic surface, input, and menu ports
-  rust-cef-runtime    CEF 156.0.31 host, D3D11/CPU capture, handlers, popups
-                      └── rust-cef-helper (separate CEF subprocess, no GPUI)
-  rust-cef-core       Pure std contracts (no CEF)
+  examples/gpui-demo        GPUI host apps (cef-rs-gpui-examples):
+                            src/cef_example/   examples/bing_cn.rs   src/component_demo/
+                                   │
+  adapters/gpui             cef-rs-gpui — GPUI views: CefBrowser / NativeCefBrowser / events / IME / OLE
+                                   └── patches/gpui-pre, patches/gpui-pre-windows
+  crates/cef-rs-component   Framework-agnostic facade re-exporting core / runtime / ui (zero GPUI deps)
+  crates/cef-rs-ui          UI-toolkit-agnostic surface, input, and menu ports
+  crates/cef-rs-runtime     CEF 156.0.31 host, D3D11/CPU capture, handlers, popups
+                                   └── crates/cef-rs-helper (separate CEF subprocess cef-rs-helper.exe, no GPUI)
+  crates/cef-rs-core        Pure std contracts (no CEF)
 ```
 
-The `--features legacy-demo` binary (`gpui-cef-poc`, `src/main.rs`) is **deprecated** and maintenance-only. New hosts should use `crates/rust-cef-gpui` with `src/cef_example` or `src/component_demo`.
+The `--features legacy-demo` binary (`gpui-cef-poc`, `examples/gpui-demo/src/main.rs`, built via `-p cef-rs-gpui-examples --no-default-features --features legacy-demo --bin gpui-cef-poc`) is **deprecated** and maintenance-only. New hosts should use `adapters/gpui` (`cef-rs-gpui`) with `examples/gpui-demo/src/cef_example` or `examples/gpui-demo/src/component_demo` (or `crates/cef-rs-component` for framework-agnostic integration).
 
 | Doc | What it covers |
 | --- | --- |
@@ -219,10 +225,10 @@ The `--features legacy-demo` binary (`gpui-cef-poc`, `src/main.rs`) is **depreca
 | [Desktop example](docs/desktop-example.md) | `gpui-cef-example`, `bing_cn`, and `component-demo` flags, shortcuts, and Windows FAQ |
 | [Architecture](docs/architecture.md) | Crate layering, D3D11 texture pool, NativeChildHwnd, policy boundaries |
 | [Component view](docs/component-view.md) | Deeper `CefBrowser` / `NativeCefBrowser` contracts |
-| [Deployment](docs/component-deployment.md) | `rust-cef-helper`, CEF runtime layout, `component-runtime.json` |
+| [Deployment](docs/component-deployment.md) | `cef-rs-helper`, CEF runtime layout, `component-runtime.json` |
 | [Project structure](docs/project-structure.md) | Directories and the deprecated `legacy-demo` |
 | [Validation](docs/validation.md) | Test evidence and known limitations |
-| [Changes](docs/changes.md) | `v0.2.0` / `v0.1.0` notes |
+| [Changes](docs/changes.md) | Unreleased restructure and `v0.2.0` / `v0.1.0` notes |
 
 CI lives in [`.github/workflows/ci.yml`](.github/workflows/ci.yml). A Release workflow exists at [`.github/workflows/release.yml`](.github/workflows/release.yml) (tag- or dispatch-driven packaging and SHA-256 archives). [v0.2.0](https://github.com/GrenAnHao/cef-rs-gpui/releases/tag/v0.2.0) was published via the tag-push path of that workflow.
 

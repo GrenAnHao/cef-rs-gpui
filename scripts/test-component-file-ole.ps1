@@ -1,4 +1,4 @@
-[CmdletBinding()]
+﻿[CmdletBinding()]
 param([string]$CefPath,[string]$TargetDir,[switch]$OleInputApproved,[switch]$OleSourceForegroundApproved,[switch]$OleManualSourceFocusApproved,[switch]$OleCloseWhileDragging,[ValidateRange(1,900)][int]$TimeoutSeconds=180)
 # One separately-approved real native OLE source->target case. Never part of All.
 $ErrorActionPreference='Stop';Set-StrictMode -Version Latest
@@ -64,12 +64,12 @@ try{
   $ErrorActionPreference='Continue'
   $raw=@(& cargo build --locked --manifest-path validation/component-host/Cargo.toml --target $PocTarget --features file-drag-events --bin file-drag-events --message-format=json-render-diagnostics 2>&1|Tee-Object -FilePath (Join-Path $run 'host-build.log')|ForEach-Object{Write-Host $_;$_});$code=$LASTEXITCODE;$ErrorActionPreference='Stop';if($code -ne 0){throw "OLE target build failed $code"}
   $ErrorActionPreference='Continue'
-  $hr=@(& cargo build --locked --target $PocTarget -p rust-cef-helper --bin rust-cef-helper --message-format=json-render-diagnostics 2>&1|Tee-Object -FilePath (Join-Path $run 'helper-build.log')|ForEach-Object{Write-Host $_;$_});$code=$LASTEXITCODE;$ErrorActionPreference='Stop';if($code -ne 0){throw "OLE helper build failed $code"}
+  $hr=@(& cargo build --locked --target $PocTarget -p cef-rs-helper --bin cef-rs-helper --message-format=json-render-diagnostics 2>&1|Tee-Object -FilePath (Join-Path $run 'helper-build.log')|ForEach-Object{Write-Host $_;$_});$code=$LASTEXITCODE;$ErrorActionPreference='Stop';if($code -ne 0){throw "OLE helper build failed $code"}
  }finally{$ErrorActionPreference='Stop';Pop-Location}
  $hm=@();foreach($l in $raw){if($l -is [string] -and $l.StartsWith('{')){$hm+=($l|ConvertFrom-Json)}};$helpers=@();foreach($l in $hr){if($l -is [string] -and $l.StartsWith('{')){$helpers+=($l|ConvertFrom-Json)}}
- $hostArtifact=Artifact $hm 'file-drag-events';$helperArtifact=Artifact $helpers 'rust-cef-helper';$bundle=Join-Path $run '发行 native OLE bundle with spaces'
+ $hostArtifact=Artifact $hm 'file-drag-events';$helperArtifact=Artifact $helpers 'cef-rs-helper';$bundle=Join-Path $run '发行 native OLE bundle with spaces'
  & (Join-Path $PSScriptRoot 'package-component.ps1') -HostExecutable $hostArtifact -HelperExecutable $helperArtifact -CefPath $cef -OutputDirectory $bundle -HostBuildVersion 'file-ole-test-support'
- $hostFile=Join-Path $bundle 'file-drag-events.exe';$helperFile=Join-Path $bundle 'rust-cef-helper.exe'
+ $hostFile=Join-Path $bundle 'file-drag-events.exe';$helperFile=Join-Path $bundle 'cef-rs-helper.exe'
  Save-Json @{host_artifact=$hostArtifact;helper_artifact=$helperArtifact;host_sha256=(Get-FileHash $hostFile).Hash;helper_sha256=(Get-FileHash $helperFile).Hash} (Join-Path $run 'artifact-identity.json')
  $case=Join-Path $run 'Threaded-Software';$cwd=Join-Path $case 'unrelated cwd';$control=Join-Path $case 'ole-control';New-Item $cwd,$control -ItemType Directory -Force|Out-Null
  $gate=Join-Path $case 'observer.release';$report=Join-Path $case 'probe.json';$plan=Join-Path $control 'ole-target-ready.json';$nonce=Get-Random -Minimum 1 -Maximum 2147483647

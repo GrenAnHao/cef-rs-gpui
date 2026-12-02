@@ -122,4 +122,4 @@ The example browser shell SHALL contain zero WPF-specific wording in example UI 
 
 #### Scenario: Clean labels, passing smoke path, and isolated files
 - **WHEN** `gpui-cef-example` is inspected and executed with `--smoke-ms <100..30000>` (or `scripts/run-example.ps1 -SmokeSeconds <n>`)
-- **THEN** example UI text contains zero `wpf` or `WPF` strings, smoke verification exits successfully, and `crates/rust-cef-core`, all four `Cargo.lock` files, unrelated JSB RPC verification files, `README.md`, and `crates/rust-cef-gpui` SDK release targets remain untouched
+- **THEN** example UI text contains zero `wpf` or `WPF` strings, smoke verification exits successfully, and `crates/cef-rs-core`, all four `Cargo.lock` files, unrelated JSB RPC verification files, `README.md`, and `adapters/gpui` SDK release targets remain untouched

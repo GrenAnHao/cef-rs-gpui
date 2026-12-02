@@ -1,7 +1,7 @@
 //! Metadata-only source owner for the original A menu. It retains the owned
 //! payload in Queued, never calls presented(), and never creates a viewer.
 use super::*;
-use rust_cef_gpui::{
+use cef_rs_gpui::{
     ports::WindowBinding,
     runtime::{ShutdownError, ShutdownTicket},
     source::{

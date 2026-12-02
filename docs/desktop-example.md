@@ -2,9 +2,9 @@
 
 本文介绍仓库内三个可执行示例与演示宿主的启动方式、完整交互功能、`gpui-cef-example` 的快捷键及自动化验证套件，以及 Windows x64 MSVC 构建常见问题的排查方法。
 
-- 全功能桌面浏览器示例：[`src/bin/cef-example.rs`](../src/bin/cef-example.rs) → [`src/cef_example/`](../src/cef_example)（二进制名 `gpui-cef-example`）
-- 轻量在线浏览示例：[`examples/bing_cn.rs`](../examples/bing_cn.rs)（`--example bing_cn`）
-- 组件公开边界演示宿主：[`src/component_demo/`](../src/component_demo)（默认二进制 `gpui-cef-component-demo`）
+- 全功能桌面浏览器示例：[`examples/gpui-demo/src/bin/cef-example.rs`](../examples/gpui-demo/src/bin/cef-example.rs) → [`examples/gpui-demo/src/cef_example/`](../examples/gpui-demo/src/cef_example)（二进制名 `gpui-cef-example`）
+- 轻量在线浏览示例：[`examples/gpui-demo/examples/bing_cn.rs`](../examples/gpui-demo/examples/bing_cn.rs)（`-p cef-rs-gpui-examples --example bing_cn`）
+- 组件公开边界演示宿主：[`examples/gpui-demo/src/component_demo/`](../examples/gpui-demo/src/component_demo)（`cef-rs-gpui-examples` 默认二进制 `gpui-cef-component-demo`）
 
 ---
 
@@ -39,7 +39,7 @@
 
 ### 1.2 离线 Bundle CLI 参数
 
-打包后可直接零参数运行离线 `gpui-cef-example.exe`（与 `src/cef_example/model.rs` `STANDALONE_USAGE` 一致）：
+打包后可直接零参数运行离线 `gpui-cef-example.exe`（与 `examples/gpui-demo/src/cef_example/model.rs` `STANDALONE_USAGE` 一致）：
 
 ```text
 gpui-cef-example
@@ -55,7 +55,7 @@ gpui-cef-example
   [--verify-tests true|false]
 ```
 
-- 省略 `--bundle` / `--helper` 时自动使用可执行文件所在目录及同目录 `rust-cef-helper.exe`；传入自定义值时须为绝对路径。
+- 省略 `--bundle` / `--helper` 时自动使用可执行文件所在目录及同目录 `cef-rs-helper.exe`；传入自定义值时须为绝对路径。
 - 示例：使用相对打包目录跑全套自动化对齐验证：
 
 ```powershell
@@ -66,18 +66,18 @@ gpui-cef-example
 
 ### 1.3 桌面交互能力一览
 
-1. **多标签与两阶段 `BeforeUnload` 安全关闭（[`src/cef_example/mod.rs`](../src/cef_example/mod.rs)、[`src/cef_example/dialogs.rs`](../src/cef_example/dialogs.rs)）**：
+1. **多标签与两阶段 `BeforeUnload` 安全关闭（[`examples/gpui-demo/src/cef_example/mod.rs`](../examples/gpui-demo/src/cef_example/mod.rs)、[`examples/gpui-demo/src/cef_example/dialogs.rs`](../examples/gpui-demo/src/cef_example/dialogs.rs)）**：
    - 关闭标签页或点击系统窗口关闭按钮 `[X]` 时先进入 `closing_pending = true` 并发起 `CloseMode::Graceful`，保留 View 与回调接收 `BeforeUnloadRequested`；
    - 页面挂载 `beforeunload` 守卫时弹出 GPUI `"Leave"` / `"Stay"` 模态框（自动隐藏 `NativeHwnd` 子窗口防遮挡），调用 `resolve_before_unload(request, allow)` 应答；用户选择 `"Stay"` 或 10 秒超时后通过 `on_close_cancelled` 恢复标签页与窗口；待 `SessionState::Closed` 到达后才真正销毁标签并完成收尾。
-2. **页内查找工具栏（[`src/cef_example/find_bar.rs`](../src/cef_example/find_bar.rs)）**：
+2. **页内查找工具栏（[`examples/gpui-demo/src/cef_example/find_bar.rs`](../examples/gpui-demo/src/cef_example/find_bar.rs)）**：
    - 通过 `Ctrl+F`、`F3` / `Shift+F3` 或菜单 `View -> Find in Page (Ctrl+F)` 打开每标签独立查找栏；支持 `Match Case` 切换、`Prev` / `Next`、计数显示 `active_ordinal / matches` 与 `[x]` / `Esc` 关闭；
    - **有界严格串行与状态反馈**：渐进输入时执行单飞合并，在途期间新编辑仅刷新本地状态并展示平静状态 `"Searching..."`，前一次返回后再自动补发最新查询（受 `MAX_FIND_QUERY_BYTES = 256` 上限与 IME 组合态 `marked_range.is_none()` 守卫约束）；在途按 `Esc`/`[x]` 会先收起工具栏并把 `StopClearSelection` 延后至当次查找终结；
-   - `--context-menu true` 时走 `rust_cef_gpui::find_view::FindServices`，`--context-menu false` 或 `--host-mode native-hwnd` 时走直连 `Runtime::set_find_sink`。
-3. **独立 View Source 窗口（[`src/cef_example/find_bar.rs`](../src/cef_example/find_bar.rs)）**：
+   - `--context-menu true` 时走 `cef_rs_gpui::find_view::FindServices`，`--context-menu false` 或 `--host-mode native-hwnd` 时走直连 `Runtime::set_find_sink`。
+3. **独立 View Source 窗口（[`examples/gpui-demo/src/cef_example/find_bar.rs`](../examples/gpui-demo/src/cef_example/find_bar.rs)）**：
    - 通过 `Ctrl+U` 或菜单 `View -> View Source (Ctrl+U)` 触发；`--context-menu true` 经 `SourceViewServices`，否则经直连 `SourceViewSink` 打开有界 GPUI `"Page source"` 窗口呈现源码，超预算时展示 `SourceFailure::Budget` 提示。
 4. **原生文件对话框（`FileDialogService`）**：
    - 将网页 `<input type="file">` 等文件请求接入 GPUI `prompt_for_paths`（`Open` / `OpenMultiple` / `OpenFolder`）与 `prompt_for_new_path`（`Save`），以 `FileDialogTracker` 做单次 `HostRequestId` 消费、`MAX_FILE_DIALOG_PATHS = 64` 截断与取消竞态清理，唤起系统对话框前先隐藏 `NativeHwnd` 子窗口。
-5. **交互式 GPUI 模态框（[`src/cef_example/dialogs.rs`](../src/cef_example/dialogs.rs)）**：
+5. **交互式 GPUI 模态框（[`examples/gpui-demo/src/cef_example/dialogs.rs`](../examples/gpui-demo/src/cef_example/dialogs.rs)）**：
    - `PermissionService`：媒体权限（`MediaAccess` 麦克风/摄像头）与权限提示的 `Allow` / `Deny` 弹窗；
    - `AuthService`：HTTP 401 / 代理基本认证模态框，用户名 + 基于 `•` 的掩码密码输入（禁用密码复制与剪切），使用 `RedactedSecret` 包装并在提交/取消/关标签后清零缓冲区；
    - `CertificateService`：服务端证书错误（显示 `request_url` / `cert_error`，提供 `Proceed Anyway` / `Cancel`）与客户端证书选择列表；
@@ -109,15 +109,15 @@ gpui-cef-example
   - `View`：侧边栏开关、下载面板开关、`Find in Page (Ctrl+F)`、`View Source (Ctrl+U)`、`Ask Save As (Downloads)`；
   - `Tests`（共 **28** 项）：20 项功能/QUnit 对齐测试（`Binding Test`、`Binding Test Single`、`LegacyBinding Test`、`Post Message Test`、`Tooltip Test`、`Drag&Drop Cursors Test`、`Popup Test`、`Popup Test Custom Scheme`、`Basic Scheme Test`、`Response Filter Test`、`Draggable Region Test`、`Fish Gl`、`Microsoft Test Drive`、`Drag Demo`、`Print Current tab to PDF`、`Load Custom Request`、`CDM/DRM Support Test`、`Async JSB Task Tests`、`Resize Hack Tests`、`Google Service Worker Demo`）+ 6 项本地/外站基准（`Benchmark Self-Test Suite (Local)`、`Speedometer 3.0`、`MotionMark 1.3`、`JetStream 2.2`、`HTML5test`、`WebGL Aquarium Sample`）+ 2 项桌面 UX 夹具（`Desktop UX Fixtures`、`BeforeUnload Test`）；
   - `Chrome Urls`（共 **3** 项）：`chrome://chrome-urls`、`chrome://net-internals`、`chrome://process-internals`。
-- **`--verify-tests true`（16 阶段 / 16 标签，详见 [`src/cef_example/verify.rs`](../src/cef_example/verify.rs)）**：
+- **`--verify-tests true`（16 阶段 / 16 标签，详见 [`examples/gpui-demo/src/cef_example/verify.rs`](../examples/gpui-demo/src/cef_example/verify.rs)）**：
   - **6 套 QUnit 套件（合计不少于 2,280 断言）**：`BindingTestNetCore` (50)、`BindingTestSingle` (2)、`LegacyBindingTest` (1020)、`BindingTest(Sync+Async)` (1070)、`PostMessageTest` (2)、`BindingTestsAsyncTask` (13) —— 注：`BindingTest` 总计含额外断言，实际通过总量以每轮 `CEF_EXAMPLE_VERIFY suite=...` 输出为准；
   - **10 项端到端功能验证**：`ResponseFilter`、`SchemeAndAjaxPost`（`custom://cef-rs-gpui/`）、`LoadCustomRequest`（跨站 POST）、`PrintToPdf`、`CdmSupportTest`、`DraggableRegion`、`ChromeUrls`（加载 3 项内部页并在 `chrome://process-internals` 执行 `"P" -> "Pr" -> "Pro"` 渐进查找及 `FindNext`）、`MultiBindingTest`（6 iframe）、`DesktopUxFind`（渐进输入、`FindNext`、`FindPrev`、在途关闭并重开查找）、`BeforeUnloadFixture`，全部通过后输出 `CEF_EXAMPLE_VERIFY_SUITE ok=true`。
 
 ---
 
-## 2. 轻量在线浏览示例（`examples/bing_cn.rs`）
+## 2. 轻量在线浏览示例（`examples/gpui-demo/examples/bing_cn.rs`）
 
-演示直接基于公开 `rust-cef-gpui` API 打开真实 HTTPS 页面（默认 `https://cn.bing.com/`）：
+演示直接基于公开 `cef-rs-gpui` API 打开真实 HTTPS 页面（默认 `https://cn.bing.com/`）：
 
 ```powershell
 # D3D11 共享纹理零拷贝 OSR（默认）
@@ -148,12 +148,12 @@ gpui-cef-example
 $bundle = .\scripts\build.ps1 -StagingRoot .\dist
 & (Join-Path $bundle 'gpui-cef-component-demo.exe') `
     --bundle $bundle `
-    --helper (Join-Path $bundle 'rust-cef-helper.exe') `
+    --helper (Join-Path $bundle 'cef-rs-helper.exe') `
     --cache-root ([IO.Path]::GetFullPath('.\dist\demo-cache')) `
     --mode Threaded --backend D3d11 --host-mode osr --ux-controls true --browser-shell true
 ```
 
-也支持直接传入 `--cef-example true` 复用示例壳模式；全部 CLI 开关见 [`src/component_demo/cli.rs`](../src/component_demo/cli.rs)。
+也支持直接传入 `--cef-example true` 复用示例壳模式；全部 CLI 开关见 [`examples/gpui-demo/src/component_demo/cli.rs`](../examples/gpui-demo/src/component_demo/cli.rs)。
 
 ---
 

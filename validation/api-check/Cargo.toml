@@ -12,7 +12,7 @@ name = "gpui-cef-api-check"
 path = "main.rs"
 
 [dependencies]
-gpui-cef-poc = { path = "../.." }
+cef-rs-gpui-examples = { path = "../../examples/gpui-demo" }
 gpui = { version = "=0.2.2", default-features = false }
 image = { version = "0.25", default-features = false }
 smallvec = "1.15"

@@ -3,13 +3,13 @@
 //! ESC/submenu/spelling/Print/DevTools/full matrix remain separate acceptance.
 use super::input_probe::{Event, InputProbe, WindowFacts};
 use super::*;
-use gpui::{Focusable, point};
-use rust_cef_gpui::{
+use cef_rs_gpui::{
     ContextMenuConfig, ContextMenuServices, DefaultMenuPresenter, FindServices, MenuBounds,
     MenuPresenterStatus, MenuUiUpdate, SourceViewOptions, SourceViewServices,
     contracts::SessionState,
     menu::{ContextMenuResponse, MenuContextLimits, MenuLimits},
 };
+use gpui::{Focusable, point};
 use std::{cell::RefCell, num::NonZeroUsize, rc::Rc};
 fn nz(n: usize) -> NonZeroUsize {
     NonZeroUsize::new(n).unwrap()
@@ -55,8 +55,8 @@ fn page(dismiss: bool) -> String {
 }
 /// Kind, id, enabled and checked state of every entry as strict JSON, so the
 /// matrix can be asserted from the receipt instead of inferred from ids.
-fn menu_structure(model: &rust_cef_gpui::menu::MenuModel) -> String {
-    use rust_cef_gpui::menu::{MenuChild, MenuItem};
+fn menu_structure(model: &cef_rs_gpui::menu::MenuModel) -> String {
+    use cef_rs_gpui::menu::{MenuChild, MenuItem};
     fn ck(v: Option<bool>) -> &'static str {
         match v {
             Some(true) => "true",
@@ -64,7 +64,7 @@ fn menu_structure(model: &rust_cef_gpui::menu::MenuModel) -> String {
             None => "null",
         }
     }
-    fn cmd(c: &rust_cef_gpui::menu::MenuCommand) -> String {
+    fn cmd(c: &cef_rs_gpui::menu::MenuCommand) -> String {
         format!(
             "{{\"c\":{},\"en\":{},\"ck\":{}}}",
             c.command_id,
@@ -94,25 +94,25 @@ fn menu_structure(model: &rust_cef_gpui::menu::MenuModel) -> String {
     format!("[{}]", rows.join(","))
 }
 
-fn has_separator(model: &rust_cef_gpui::menu::MenuModel) -> bool {
+fn has_separator(model: &cef_rs_gpui::menu::MenuModel) -> bool {
     model
         .entries
         .iter()
-        .any(|e| matches!(e, rust_cef_gpui::menu::MenuItem::Separator { .. }))
+        .any(|e| matches!(e, cef_rs_gpui::menu::MenuItem::Separator { .. }))
 }
 
-fn has_checked(model: &rust_cef_gpui::menu::MenuModel) -> bool {
+fn has_checked(model: &cef_rs_gpui::menu::MenuModel) -> bool {
     model.entries.iter().any(|e| match e {
-        rust_cef_gpui::menu::MenuItem::Command(c) => c.checked.is_some(),
+        cef_rs_gpui::menu::MenuItem::Command(c) => c.checked.is_some(),
         _ => false,
     })
 }
 
-fn has_submenu(model: &rust_cef_gpui::menu::MenuModel) -> bool {
+fn has_submenu(model: &cef_rs_gpui::menu::MenuModel) -> bool {
     model
         .entries
         .iter()
-        .any(|e| matches!(e, rust_cef_gpui::menu::MenuItem::Submenu(_)))
+        .any(|e| matches!(e, cef_rs_gpui::menu::MenuItem::Submenu(_)))
 }
 
 fn data_url(html: &str) -> String {
@@ -187,7 +187,7 @@ fn window_json(f: WindowFacts) -> String {
         ("height", f.height.to_string()),
     ])
 }
-fn native_json(n: &rust_cef_gpui::ContextMenuStatus) -> String {
+fn native_json(n: &cef_rs_gpui::ContextMenuStatus) -> String {
     object(vec![
         ("opened", n.opened.to_string()),
         ("published", n.published.to_string()),
@@ -375,7 +375,7 @@ pub(super) async fn body(
         host.browser = Some(v.clone());
         window.focus(&v.read(cx).focus_handle(cx), cx);
         cx.notify();
-        Ok::<_, rust_cef_gpui::ViewError>(v)
+        Ok::<_, cef_rs_gpui::ViewError>(v)
     })?
     .map_err(|e| format!("menu View {e:?}"))?;
     let weak = entity.downgrade();
@@ -397,7 +397,7 @@ pub(super) async fn body(
             .map_err(|e| format!("menu structure config {e:?}"))?;
     }
     let mut finds = if options.menu_find_probe {
-        rt.configure_finds(rust_cef_gpui::find::FindLimits {
+        rt.configure_finds(cef_rs_gpui::find::FindLimits {
             capacity: nz(1),
             max_query_bytes: nz(64),
         })
@@ -410,7 +410,7 @@ pub(super) async fn body(
         // Validation-only: allow the original CEF suggestion commands to reach
         // this host. Dictionary writes stay disabled on purpose.
         registration
-            .configure_spelling(rust_cef_gpui::SpellingConfig {
+            .configure_spelling(cef_rs_gpui::SpellingConfig {
                 max_word_bytes: nz(64),
                 allow_dictionary_write: false,
             })
@@ -420,7 +420,7 @@ pub(super) async fn body(
     if options.menu_source_probe {
         // Capacity must be configured before the service can register; the
         // source-viewer slice does the same thing.
-        rt.configure_source_views(rust_cef_gpui::source::SourceViewLimits {
+        rt.configure_source_views(cef_rs_gpui::source::SourceViewLimits {
             capacity: nz(1),
             max_source_bytes: nz(8192),
         })
@@ -478,7 +478,7 @@ pub(super) async fn body(
         )?));
         host.menu = Some(visual.clone());
         cx.notify();
-        Ok::<_, rust_cef_gpui::MenuPresenterFailure>(visual)
+        Ok::<_, cef_rs_gpui::MenuPresenterFailure>(visual)
     })?
     .map_err(|e| format!("menu presenter {e:?}"))?;
     let mut probe_slot = None;
@@ -817,7 +817,7 @@ pub(super) async fn body(
                                         .entries
                                         .iter()
                                         .filter_map(|e| match e {
-                                            rust_cef_gpui::menu::MenuItem::Command(c) => {
+                                            cef_rs_gpui::menu::MenuItem::Command(c) => {
                                                 Some(c.command_id)
                                             }
                                             _ => None,
@@ -1342,7 +1342,7 @@ pub(super) async fn body(
                         host.menu = None;
                         host.detached = true;
                         cx.notify();
-                        Ok::<_, rust_cef_gpui::ViewError>(v.read(cx).diagnostics())
+                        Ok::<_, cef_rs_gpui::ViewError>(v.read(cx).diagnostics())
                     })?
                     .map_err(|e| format!("menu release {e:?}"))?,
                 );
