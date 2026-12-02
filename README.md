@@ -20,7 +20,7 @@ The repository root is a pure virtual Cargo workspace (no root `[package]`; its 
 
 > **Limitations (read this first)**
 >
-> - **Windows x64 only for now.** Cross-platform support will be started after the Windows host is stable. `cef-rs-core` can run its pure-`std` unit tests on Linux and macOS; that is not a Linux/macOS CEF backend.
+> - **Windows x64 only for now.** Cross-platform support will be started after the Windows host is stable. `cef-rs-core` can run its pure-`std` unit tests on Linux and macOS, and the default framework-agnostic crates pass `cargo check --locked` there with Windows x64-only runtime modules `cfg`-gated out by design; that is not a Linux/macOS CEF backend.
 > - The zero-copy OSR path **requires the bundled local patches** to `gpui-pre` `0.3.12` (`patches/gpui-pre` and `patches/gpui-pre-windows`, applied via `[patch.crates-io]` in the workspace `Cargo.toml`).
 > - The first build exports the Windows x64 CEF `156.0.31` runtime into `.cef/156.0.31_windows_x86_64`. Reserve **several GB** of disk, and have Git, CMake, and a native Ninja binary available.
 > - Default is **`no_sandbox=1`**, matching CefSharp's common development default. Use it only with built-in or otherwise **trusted** content. Do not treat this as a hardened browser for arbitrary untrusted pages unless you enable the Chromium sandbox and tighten `TrustedContentPolicy` and helper-process distribution.
@@ -186,7 +186,8 @@ Packaging layout, helper process, and `component-runtime.json`: [docs/component-
 # Pure contract layer (Windows / Linux / macOS)
 cargo test --locked -p cef-rs-core
 
-# Framework-agnostic default workspace members (zero GPUI deps)
+# Framework-agnostic default workspace members (zero GPUI deps; compiles on Windows / Linux / macOS,
+# with Windows x64-only runtime re-exports gated behind `cfg(all(target_os = "windows", target_arch = "x86_64"))`)
 cargo check --locked
 
 # GPUI adapter view, ZoomGate, IME, and input tests

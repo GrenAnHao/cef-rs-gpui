@@ -38,8 +38,9 @@
 - **无冲突顶层直出**：
   - UI 无关管线（源自 `cef_rs_ui`）：`binding`、`dispatcher`、`file_drag`、`find_inbox`、`ime_geometry`、`input`、`native_slot`、`outbound_drag`、`source_inbox`、`surface` 及核心类型（`SurfacePipeline`、`SurfaceTarget`、`NativeSlotController`、`InputLane`、`UiWakeSender` / `UiWakeReceiver`、`WindowToken`、`PaintStamp` 等）；
   - 纯 `std` 契约模块（源自 `cef_rs_core`）：`contracts`、`cursor`、`custom_schemes`、`file_drop`、`find`、`frame_budget`、`frame_layout`、`frame_store`、`host_capabilities`、`ime`、`inbound_drag`、`js_bridge`、`keymap`、`mailbox`、`menu`、`menu_context`、`menu_lease`、`menu_model`、`menu_requests`、`ports`、`print`、`resize_recovery`、`session`、`source_view`；
-  - 跨平台与 Windows x64 运行时（源自 `cef_rs_runtime`）：`app`、`client`、`deployment`、`executor`、`policy`、`registry`、`subprocess`，以及 `#[cfg(all(target_os = "windows", target_arch = "x86_64"))]` 下的 `Runtime`、`RuntimeServices`、`BrowserAttachment`、`RuntimeBrowserBridge`、`ShutdownStatus`、`ShutdownTicket`、`StartError`、`attachment`、`frame_text`、`headless_cdp`、`pdf_export`、`profile_cookies`、`profile_paths`、`win32_menu` 与全部票据/诊断类型；
-  - 可选测试转发特性：`validation`（转发 `cef_rs_ui::test_support`）。
+  - 跨平台运行时模块（源自 `cef_rs_runtime`）：`deployment`、`policy`、`subprocess`；
+  - 仅 Windows x64 运行时模块与类型（`#[cfg(all(target_os = "windows", target_arch = "x86_64"))]`，源自 `cef_rs_runtime`；在非 Windows x64 平台上按设计不可用，且默认工作区 `cargo check --locked` 与 `cargo check --locked -p cef-rs-component` 均可跨平台编译通过）：`app`、`attachment`、`client`、`executor`、`frame_text`、`headless_cdp`、`pdf_export`、`profile_cookies`、`profile_paths`、`registry`、`win32_menu`，以及 `Runtime`、`RuntimeServices`、`BrowserAttachment`、`AttachmentError`、`RuntimeBrowserBridge`、`ShutdownStatus`、`ShutdownTicket`、`StartError` 与全部票据/诊断类型；
+  - 可选测试转发特性：`validation`（仅在 `#[cfg(all(target_os = "windows", target_arch = "x86_64", feature = "validation"))]` 下转发 `cef_rs_ui::test_support`）。
 
 ### 1.2 `cef_rs_gpui` 根重导出 vs 子模块 vs 下层 Crate 边界
 

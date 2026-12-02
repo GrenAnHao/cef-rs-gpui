@@ -29,7 +29,7 @@ pub use cef_rs_core::{
 };
 
 // Cross-platform runtime modules from `cef-rs-runtime`.
-pub use cef_rs_runtime::{app, client, deployment, executor, policy, registry, subprocess};
+pub use cef_rs_runtime::{deployment, policy, subprocess};
 
 // Windows x64 runtime modules and types from `cef-rs-runtime`.
 #[cfg(all(target_os = "windows", target_arch = "x86_64"))]
@@ -47,8 +47,9 @@ pub use cef_rs_runtime::{
     JsRepositorySettings, MAX_FRAME_TEXT_BYTES, PdfExportStatus, PdfExportTicket,
     ProfileActionStatus, ProfileActionTicket, ProfileSchemeTicket, RuntimeBrowserBridge,
     SourceViewDiagnostics, SpellingConfig, SpellingFailure, SpellingStatus,
-    UrlRequestAuthChallenge, UrlRequestAuthResolver, UrlRequestState, UrlRequestTicket, attachment,
-    frame_text, headless_cdp, pdf_export, profile_cookies, profile_paths, win32_menu,
+    UrlRequestAuthChallenge, UrlRequestAuthResolver, UrlRequestState, UrlRequestTicket, app,
+    attachment, client, executor, frame_text, headless_cdp, pdf_export, profile_cookies,
+    profile_paths, registry, win32_menu,
 };
 
 /// Non-default test-only surface forwarded from `cef-rs-ui` for explicit validation builds.
