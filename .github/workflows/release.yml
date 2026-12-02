@@ -65,9 +65,9 @@ jobs:
           $env:PATH = (Split-Path -Parent $ninja) + ';' + $env:PATH
           Import-MsvcEnvironment
           Set-Utf8CompilerFlag
-          cargo build --locked --release --target $env:TARGET_TRIPLE -p gpui-cef-poc --features component-demo --bin gpui-cef-component-demo --bin gpui-cef-example
+          cargo build --locked --release --target $env:TARGET_TRIPLE -p cef-rs-gpui-examples --features component-demo --bin gpui-cef-component-demo --bin gpui-cef-example
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          cargo build --locked --release --target $env:TARGET_TRIPLE -p rust-cef-helper --bin rust-cef-helper
+          cargo build --locked --release --target $env:TARGET_TRIPLE -p cef-rs-helper --bin cef-rs-helper
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Package bundles, verify component-runtime.json, and generate SHA-256 archives
@@ -82,7 +82,7 @@ jobs:
             '0.2.0'
           }
           $binDir = Join-Path $env:CARGO_TARGET_DIR "$($env:TARGET_TRIPLE)\release"
-          $helperExe = Join-Path $binDir 'rust-cef-helper.exe'
+          $helperExe = Join-Path $binDir 'cef-rs-helper.exe'
           $stageRoot = '.\release-staging'
           $outDist = '.\release-assets'
           New-Item -ItemType Directory -Force -Path $stageRoot, $outDist | Out-Null

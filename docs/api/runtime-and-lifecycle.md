@@ -1,8 +1,8 @@
 # Runtime 初始化、生命周期、配置、Profile 与浏览器创建 API 参考
 
 > **文档元数据**
-> - **所属 Crate / 模块**：[`rust-cef-core`](../../crates/rust-cef-core/src/lib.rs)（`contracts`、`runtime`、`profiles`、`session`、`ports`）、[`rust-cef-runtime`](../../crates/rust-cef-runtime/src/lib.rs)（`runtime`、`deployment`、`subprocess`、`build_stamp`、`app`、`profiles`、`profile_paths`、`profile_cookies`、`profile_flush`、`attachment`）、[`rust-cef-helper`](../../crates/rust-cef-helper/src/lib.rs)
-> - **进程归属**：Browser 主进程（`Runtime`、`ProfileManager`、`ProfilePaths`、`UiRegistry`）与独立 CEF Subprocess 子进程（`rust-cef-helper` / `execute_current_subprocess` / `HelperApp`）
+> - **所属 Crate / 模块**：[`cef-rs-core`](../../crates/cef-rs-core/src/lib.rs)（`contracts`、`runtime`、`profiles`、`session`、`ports`）、[`cef-rs-runtime`](../../crates/cef-rs-runtime/src/lib.rs)（`runtime`、`deployment`、`subprocess`、`build_stamp`、`app`、`profiles`、`profile_paths`、`profile_cookies`、`profile_flush`、`attachment`）、[`cef-rs-helper`](../../crates/cef-rs-helper/src/lib.rs)
+> - **进程归属**：Browser 主进程（`Runtime`、`ProfileManager`、`ProfilePaths`、`UiRegistry`）与独立 CEF Subprocess 子进程（`cef-rs-helper` / `execute_current_subprocess` / `HelperApp`）
 > - **线程亲和性**：
 >   - `Runtime` 标记 `!Send`（`PhantomData<*mut ()>`），`start()`、`pump()` 与 `finish_shutdown()` 必须在**同一宿主应用主线程（`main_thread_id`）**调用；
 >   - 原生 CEF 对象（`CefBrowser`、`CefBrowserHost`、`CefRequestContext`）严格归属 **CEF UI 线程（`TID_UI`）**（`ThreadMode::Integrated` 下复用宿主应用主线程，`ThreadMode::Threaded` 下为 CEF 独立 UI 线程）；
@@ -20,7 +20,7 @@
 ## 目录
 
 1. [架构概览：进程、线程与句柄隔离](#1-架构概览进程线程与句柄隔离)
-2. [显式部署校验与子进程入口（`deployment` / `subprocess` / `rust-cef-helper`）](#2-显式部署校验与子进程入口deployment--subprocess--rust-cef-helper)
+2. [显式部署校验与子进程入口（`deployment` / `subprocess` / `cef-rs-helper`）](#2-显式部署校验与子进程入口deployment--subprocess--cef-rs-helper)
 3. [配置、命令行白名单与服务端口（`contracts` / `runtime`）](#3-配置命令行白名单与服务端口contracts--runtime)
 4. [`Runtime` 生命周期与两阶段关闭屏障](#4-runtime-生命周期与两阶段关闭屏障)
 5. [Profile 与 `RequestContext` 隔离 API](#5-profile-与-requestcontext-隔离-api)
@@ -31,17 +31,17 @@
 
 ## 1. 架构概览：进程、线程与句柄隔离
 
-与 CefSharp 通过静态全局单例 `Cef`（`D:\System Dir\Downloads\CefSharp\CefSharp.Core\Cef.cs:19`）隐式管理全局状态不同，`rust-cef-runtime` 将浏览器进程生命期收敛为一个**显式拥有权实例** [`Runtime`](../../crates/rust-cef-runtime/src/runtime.rs#L430-L468)（通过 Windows 每进程内核互斥量 `ProcessLease` / `ProcessToken` 保证同进程单实例），并将纯逻辑与原生绑定彻底分层：
+与 CefSharp 通过静态全局单例 `Cef`（`D:\System Dir\Downloads\CefSharp\CefSharp.Core\Cef.cs:19`）隐式管理全局状态不同，`cef-rs-runtime` 将浏览器进程生命期收敛为一个**显式拥有权实例** [`Runtime`](../../crates/cef-rs-runtime/src/runtime.rs#L430-L468)（通过 Windows 每进程内核互斥量 `ProcessLease` / `ProcessToken` 保证同进程单实例），并将纯逻辑与原生绑定彻底分层：
 
-- **纯数据与状态机层（`rust-cef-core`）**：定义无原生依赖的配置、生成号（`RuntimeGeneration`）、强类型句柄（`BrowserId`、`ProfileHandle`）、关闭屏障（[`ShutdownBarrier`](../../crates/rust-cef-core/src/runtime.rs#L62-L159)）、Profile 目录表（[`ProfileCatalog`](../../crates/rust-cef-core/src/profiles.rs#L49-L270)）与浏览器命令准入状态机（[`Session`](../../crates/rust-cef-core/src/session.rs#L17-L55)）。
-- **原生运行时层（`rust-cef-runtime`）**：唯一链接 `cef`（`cef-rs 156.7.0+156.0.31`）的层。所有 CEF 原生对象引用保留在适配器内部（`UiRegistry`、`ProfileManager`、`AppOwner`），跨线程仅传递纯数据载荷（`TaskPayload`）、非持有票据（`*Ticket`）与门面句柄（`BrowserHandle`、`FrameSource`）。
-- **独立子进程宿主（`rust-cef-helper`）**：只依赖 `rust-cef-runtime::subprocess`，不链接 GPUI，向 CEF 提供独立渲染/GPU/网络子进程（`browser_subprocess_path`）。
+- **纯数据与状态机层（`cef-rs-core`）**：定义无原生依赖的配置、生成号（`RuntimeGeneration`）、强类型句柄（`BrowserId`、`ProfileHandle`）、关闭屏障（[`ShutdownBarrier`](../../crates/cef-rs-core/src/runtime.rs#L62-L159)）、Profile 目录表（[`ProfileCatalog`](../../crates/cef-rs-core/src/profiles.rs#L49-L270)）与浏览器命令准入状态机（[`Session`](../../crates/cef-rs-core/src/session.rs#L17-L55)）。
+- **原生运行时层（`cef-rs-runtime`）**：唯一链接 `cef`（`cef-rs 156.7.0+156.0.31`）的层。所有 CEF 原生对象引用保留在适配器内部（`UiRegistry`、`ProfileManager`、`AppOwner`），跨线程仅传递纯数据载荷（`TaskPayload`）、非持有票据（`*Ticket`）与门面句柄（`BrowserHandle`、`FrameSource`）。
+- **独立子进程宿主（`cef-rs-helper`）**：只依赖 `cef-rs-runtime::subprocess`，不链接 GPUI，向 CEF 提供独立渲染/GPU/网络子进程（`browser_subprocess_path`）。
 
 ### 线程模型对比（`ThreadMode::Threaded` vs `ThreadMode::Integrated`）
 
 | 维度 | `ThreadMode::Threaded` | `ThreadMode::Integrated` |
 | --- | --- | --- |
-| CEF `Settings` 映射（[`build_settings`](../../crates/rust-cef-runtime/src/runtime.rs#L3292-L3344)） | `multi_threaded_message_loop = 1`, `external_message_pump = 0` | `multi_threaded_message_loop = 0`, `external_message_pump = 0` |
+| CEF `Settings` 映射（[`build_settings`](../../crates/cef-rs-runtime/src/runtime.rs#L3292-L3344)） | `multi_threaded_message_loop = 1`, `external_message_pump = 0` | `multi_threaded_message_loop = 0`, `external_message_pump = 0` |
 | CefSharp `156.0.15` 对照 | `CefSettingsBase.MultiThreadedMessageLoop = true`（`CefSettingsBase.cs:100-104`） | 不同于 CefSharp `ExternalMessagePump = true`（`CefSettingsBase.cs:89-93`）：本 SDK 固定 `external_message_pump = 0` |
 | CEF UI 线程（`TID_UI`） | CEF 自建独立消息循环线程 | 复用调用 `Runtime::start()` 的宿主应用主线程 |
 | 消息驱动方式 | CEF 自动泵送；就绪/关闭时通过 `UiDispatcher::wake()` 唤醒宿主 | 宿主在事件循环内周期调用 [`Runtime::pump()`](#42-runtime-构造查询泵送与两阶段关闭方法) 触发 `cef::do_message_loop_work()` |
@@ -50,13 +50,13 @@
 
 ---
 
-## 2. 显式部署校验与子进程入口（`deployment` / `subprocess` / `rust-cef-helper`）
+## 2. 显式部署校验与子进程入口（`deployment` / `subprocess` / `cef-rs-helper`）
 
-在调用任何 `libcef.dll` 导出函数之前，`rust-cef-runtime` 通过显式文件系统布局、PE x64 头、清单文件与并行 SHA-256 校验验证运行时分发目录，防止 DLL 搜索路径漂移或宿主/子进程版本错配。
+在调用任何 `libcef.dll` 导出函数之前，`cef-rs-runtime` 通过显式文件系统布局、PE x64 头、清单文件与并行 SHA-256 校验验证运行时分发目录，防止 DLL 搜索路径漂移或宿主/子进程版本错配。
 
 ### 2.1 `deployment` 模块
 
-- **路径**：[`crates/rust-cef-runtime/src/deployment.rs`](../../crates/rust-cef-runtime/src/deployment.rs)
+- **路径**：[`crates/cef-rs-runtime/src/deployment.rs`](../../crates/cef-rs-runtime/src/deployment.rs)
 - **CefSharp 对照**：对应 `Cef.Initialize(settings, performDependencyCheck: true)`（`D:\System Dir\Downloads\CefSharp\CefSharp.Core\Cef.cs:194-210`），但本库在触碰 `cef_version_info` / `cef_api_hash` / `cef_initialize` **之前**强制以纯 I/O 完成。
 
 ```rust
@@ -120,15 +120,15 @@ pub struct ValidatedRuntimeFiles { /* 私有字段，仅由 validate_files 构�
 | `RuntimeFile::path` | `String` | 非空无 `..` 相对路径，不重复 | 运行时文件相对路径（Windows 大小写不敏感去重） |
 | `RuntimeFile::sha256` | `String` | 64 位小写十六进制 SHA-256 | 文件摘要 |
 | `DeploymentManifest::schema` | `u32` | 必须等于 `1` | 清单格式版本 |
-| `DeploymentManifest::target` | `String` | 必须等于 [`build_stamp::TARGET`](../../crates/rust-cef-runtime/src/build_stamp.rs#L3)（`"x86_64-pc-windows-msvc"`） | 编译目标三元组 |
-| `DeploymentManifest::cef_version` | `String` | 必须等于 [`build_stamp::CEF_VERSION`](../../crates/rust-cef-runtime/src/build_stamp.rs#L4)（`"156.0.31"`） | 锁定 CEF 主版本号 |
-| `DeploymentManifest::binding_revision` | `String` | 必须等于 [`build_stamp::BINDING_REVISION`](../../crates/rust-cef-runtime/src/build_stamp.rs#L5)（`"7b6bf84e76e919790bd61df077e29dc4132eb5e2"`） | `cef-rs` 绑定提交哈希 |
-| `DeploymentManifest::component_version` | `String` | 必须等于 [`build_stamp::COMPONENT_VERSION`](../../crates/rust-cef-runtime/src/build_stamp.rs#L2) | 组件版本号 |
+| `DeploymentManifest::target` | `String` | 必须等于 [`build_stamp::TARGET`](../../crates/cef-rs-runtime/src/build_stamp.rs#L3)（`"x86_64-pc-windows-msvc"`） | 编译目标三元组 |
+| `DeploymentManifest::cef_version` | `String` | 必须等于 [`build_stamp::CEF_VERSION`](../../crates/cef-rs-runtime/src/build_stamp.rs#L4)（`"156.0.31"`） | 锁定 CEF 主版本号 |
+| `DeploymentManifest::binding_revision` | `String` | 必须等于 [`build_stamp::BINDING_REVISION`](../../crates/cef-rs-runtime/src/build_stamp.rs#L5)（`"7b6bf84e76e919790bd61df077e29dc4132eb5e2"`） | `cef-rs` 绑定提交哈希 |
+| `DeploymentManifest::component_version` | `String` | 必须等于 [`build_stamp::COMPONENT_VERSION`](../../crates/cef-rs-runtime/src/build_stamp.rs#L2) | 组件版本号 |
 | `DeploymentManifest::runtime` | `Vec<RuntimeFile>` | 必须覆盖全部 14 项 `REQUIRED_RUNTIME_FILES` | 允许含完整 `locales/*.pak` 清单 |
 
 #### 构造函数与方法明细
 
-1. **`validate_files`**（[`deployment.rs:493-668`](../../crates/rust-cef-runtime/src/deployment.rs#L493-L668)）：
+1. **`validate_files`**（[`deployment.rs:493-668`](../../crates/cef-rs-runtime/src/deployment.rs#L493-L668)）：
    ```rust
    pub fn validate_files(
        files: &RuntimeFiles,
@@ -141,7 +141,7 @@ pub struct ValidatedRuntimeFiles { /* 私有字段，仅由 validate_files 构�
    | `host_executable` | `&Path` | 必须为绝对路径（通常取 `std::env::current_exe()`），且不得等于 `helper_executable` |
    - **返回值与错误**：成功返回 `ValidatedRuntimeFiles`（暴露 `directory(&self) -> &Path`、`host_executable(&self) -> &Path`、`helper_executable(&self) -> &Path`、`manifest(&self) -> &DeploymentManifest`）；失败返回 `DeploymentError::{EmptyHelperPath, PathNotAbsolute, MissingFile, InvalidLayout, InvalidPe, WrongArchitecture, ManifestInvalid, MetadataMismatch, HashMismatch, MissingRequiredFile, InvalidManifestPath, HelperStampMismatch, Io}`。
    - **线程与并发**：纯文件 I/O，可在调用 `Runtime::start` 前独立运行；内部按文件大小降序（LPT，令 `libcef.dll` 首帧启动）启用至多 `8` 个临时作用域线程并行计算 SHA-256。
-2. **`file_sha256`**（[`deployment.rs`](../../crates/rust-cef-runtime/src/deployment.rs)）：
+2. **`file_sha256`**（[`deployment.rs`](../../crates/cef-rs-runtime/src/deployment.rs)）：
    ```rust
    pub fn file_sha256(path: &Path) -> Result<String, DeploymentError>
    ```
@@ -152,9 +152,9 @@ pub struct ValidatedRuntimeFiles { /* 私有字段，仅由 validate_files 构�
 
 ---
 
-### 2.2 `subprocess` 与 `rust-cef-helper`（CEF 子进程入口）
+### 2.2 `subprocess` 与 `cef-rs-helper`（CEF 子进程入口）
 
-- **路径**：[`crates/rust-cef-runtime/src/subprocess.rs`](../../crates/rust-cef-runtime/src/subprocess.rs)、[`crates/rust-cef-runtime/src/build_stamp.rs`](../../crates/rust-cef-runtime/src/build_stamp.rs)、[`crates/rust-cef-helper/src/main.rs`](../../crates/rust-cef-helper/src/main.rs)
+- **路径**：[`crates/cef-rs-runtime/src/subprocess.rs`](../../crates/cef-rs-runtime/src/subprocess.rs)、[`crates/cef-rs-runtime/src/build_stamp.rs`](../../crates/cef-rs-runtime/src/build_stamp.rs)、[`crates/cef-rs-helper/src/main.rs`](../../crates/cef-rs-helper/src/main.rs)
 - **CefSharp 对照**：`CefSharp.BrowserSubprocess` / `Cef.ExecuteProcess()`（`D:\System Dir\Downloads\CefSharp\CefSharp.Core\Cef.cs:321`）及 `CefSharp.BrowserSubprocess/app.manifest`
 - **CEF 头文件**：`.cef/156.0.31_windows_x86_64/include/capi/cef_app_capi.h:134`（`cef_execute_process`）
 
@@ -181,8 +181,8 @@ pub fn helper_build_stamp() -> &'static str;
 | --- | --- | --- |
 | `dispatch_subprocess` | `arguments: &[OsString]`、`execute: impl FnOnce() -> Result<i32, SubprocessError>` -> `Result<i32, SubprocessError>` | 解析 `--type=<v>` 或 `--type <v>`，缺省或空串返回 `Err(MissingProcessType)`；若 `execute()` 返回 `-1` 映射为 `Err(NotSubprocess)` |
 | `execute_current_subprocess` | 无参数 -> `Result<i32, SubprocessError>` | 检查 `cef_version_info(0..=2) == [156, 0, 31]` -> `cef::api_hash(CEF_API_VERSION_LAST, 0)` 非空 -> 构造 `HelperApp` -> 调 `cef::execute_process(...)` |
-| `helper_build_stamp` | 无参数 -> `&'static str` | 返回 [`build_stamp::HELPER_STAMP`](../../crates/rust-cef-runtime/src/build_stamp.rs#L7-L11) 编译期 cohort 标记 |
-| `rust-cef-helper` 主入口 | `std::process::exit(code)` / 错误退出码 `2` | 必须保留完整 `i32` 平台退出码（禁止截断为 8 位），且嵌入声明 Win10/11 `{8e0f7a12-bfb3-4fe8-b9a5-48fd50a15a9a}` 与 `PerMonitorV2` DPI 清单（[`crates/rust-cef-helper/src/lib.rs:7-16`](../../crates/rust-cef-helper/src/lib.rs#L7-L16)） |
+| `helper_build_stamp` | 无参数 -> `&'static str` | 返回 [`build_stamp::HELPER_STAMP`](../../crates/cef-rs-runtime/src/build_stamp.rs#L7-L11) 编译期 cohort 标记 |
+| `cef-rs-helper` 主入口 | `std::process::exit(code)` / 错误退出码 `2` | 必须保留完整 `i32` 平台退出码（禁止截断为 8 位），且嵌入声明 Win10/11 `{8e0f7a12-bfb3-4fe8-b9a5-48fd50a15a9a}` 与 `PerMonitorV2` DPI 清单（[`crates/cef-rs-helper/src/lib.rs:7-16`](../../crates/cef-rs-helper/src/lib.rs#L7-L16)） |
 
 ---
 
@@ -191,7 +191,7 @@ pub fn helper_build_stamp() -> &'static str;
 ### 3.1 `ThreadMode`、`RuntimeFiles`、`ProfileStorage`、`TrustedContentPolicy`
 
 ```rust
-// crates/rust-cef-core/src/contracts.rs#L446-L485
+// crates/cef-rs-core/src/contracts.rs#L446-L485
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ThreadMode {
     Integrated,
@@ -224,13 +224,13 @@ impl TrustedContentPolicy {
 | 类型 / 字段 | 类型 | 默认值 / 边界 | 说明 |
 | --- | --- | --- | --- |
 | `RuntimeFiles::directory` | `PathBuf` | 须为绝对目录 | 含 `libcef.dll` 与 `component-runtime.json` 的运行目录 |
-| `RuntimeFiles::helper_executable` | `PathBuf` | 须为绝对文件且位于 `directory` 下 | 独立子进程 `rust-cef-helper.exe` 路径 |
+| `RuntimeFiles::helper_executable` | `PathBuf` | 须为绝对文件且位于 `directory` 下 | 独立子进程 `cef-rs-helper.exe` 路径 |
 | `TrustedContentPolicy::allowed_origins` | `Vec<String>` | 精确 HTTP(S) 源或 `"http://*"` / `"https://*"` | 未授权源在主进程请求前直接拦截；`allow_all_http_https(data)` 放行通用网页浏览 |
 | `TrustedContentPolicy::allow_embedded_data` | `bool` | `false`（一般需显式传入） | 是否允许单浏览器生命周期内批准的完整 `data:` URI |
 
 ### 3.2 `CliSwitch` 与 `RuntimeSettings`
 
-- **路径**：[`crates/rust-cef-core/src/contracts.rs#L36-L70, L274-L391`](../../crates/rust-cef-core/src/contracts.rs#L36-L70)
+- **路径**：[`crates/cef-rs-core/src/contracts.rs#L36-L70, L274-L391`](../../crates/cef-rs-core/src/contracts.rs#L36-L70)
 - **CefSharp 对照**：`CefSharp.Core\CefSettingsBase.cs`（`UserAgent` L285、`UserAgentProduct` L253、`Locale` L188、`AcceptLanguageList` L319、`BackgroundColor` L332、`UncaughtExceptionStackSize` L275、`WindowlessRenderingEnabled` L295、`CefCommandLineArgs` L67、`CefCustomSchemes` L57）
 
 ```rust
@@ -279,12 +279,12 @@ pub struct RuntimeSettings {
 - **允许列表 `ALLOWLISTED_SWITCH_NAMES`**：`autoplay-policy`、`disable-background-timer-throttling`、`disable-renderer-backgrounding`、`disable-smooth-scrolling`、`enable-begin-frame-scheduling`、`enable-experimental-web-platform-features`、`force-color-profile`、`force-prefers-reduced-motion`、`high-dpi-support`、`lang`、`mute-audio`。
 - **禁止列表 `FORBIDDEN_SWITCH_NAMES`**：`browser-subprocess-path`、`cache-path`、`disable-gpu`、`disable-gpu-compositing`、`disable-web-security`、`enable-spelling`、`in-process-gpu`、`incognito`、`locales-dir-path`、`no-sandbox`、`no-startup-window`、`proxy-server`、`remote-allow-origins`、`remote-debugging-port`、`resources-dir-path`、`root-cache-path`、`rust-cef-custom-schemes`、`single-process`、`user-data-dir`。
 
-> **关键不变量**：[`Runtime::start`](../../crates/rust-cef-runtime/src/runtime.rs#L480-L488) 先检查 `std::env::args_os()`（`--single-process` 报 `SingleProcessUnsupported`，存储路径覆盖报 `ConflictingStorageSwitch`，安全开关覆盖报 `ConflictingPolicySwitch`）；[`RuntimeAppBuilder::on_before_command_line_processing`](../../crates/rust-cef-runtime/src/app.rs) 剥离伪造 `rust-cef-custom-schemes`，强制追加 `no-startup-window` 与 `disable-chrome-login-prompt`，并仅透传白名单开关。
+> **关键不变量**：[`Runtime::start`](../../crates/cef-rs-runtime/src/runtime.rs#L480-L488) 先检查 `std::env::args_os()`（`--single-process` 报 `SingleProcessUnsupported`，存储路径覆盖报 `ConflictingStorageSwitch`，安全开关覆盖报 `ConflictingPolicySwitch`）；[`RuntimeAppBuilder::on_before_command_line_processing`](../../crates/cef-rs-runtime/src/app.rs) 剥离伪造 `rust-cef-custom-schemes`，强制追加 `no-startup-window` 与 `disable-chrome-login-prompt`，并仅透传白名单开关。
 
 ### 3.3 `RuntimeConfig`、`RuntimeConfigBuilder` 与 `ConfigError`
 
 ```rust
-// crates/rust-cef-core/src/contracts.rs#L493-L641
+// crates/cef-rs-core/src/contracts.rs#L493-L641
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RuntimeConfig {
     pub thread_mode: ThreadMode,
@@ -318,7 +318,7 @@ pub struct RuntimeConfigBuilder { /* 私有构造器字段 */ }
 ### 3.4 `RuntimeServices`
 
 ```rust
-// crates/rust-cef-runtime/src/runtime.rs#L66-L72
+// crates/cef-rs-runtime/src/runtime.rs#L66-L72
 pub struct RuntimeServices {
     pub events: Arc<dyn BrowserEventSink>,
     pub frames: Arc<dyn FrameSink>,
@@ -336,14 +336,14 @@ pub struct RuntimeServices {
 
 ## 4. `Runtime` 生命周期与两阶段关闭屏障
 
-- **路径**：[`crates/rust-cef-runtime/src/runtime.rs#L430-L2604`](../../crates/rust-cef-runtime/src/runtime.rs#L430-L2604)、[`crates/rust-cef-core/src/runtime.rs`](../../crates/rust-cef-core/src/runtime.rs)
+- **路径**：[`crates/cef-rs-runtime/src/runtime.rs#L430-L2604`](../../crates/cef-rs-runtime/src/runtime.rs#L430-L2604)、[`crates/cef-rs-core/src/runtime.rs`](../../crates/cef-rs-core/src/runtime.rs)
 - **CefSharp 对照**：`Cef.Initialize` / `Cef.DoMessageLoopWork` / `Cef.WaitForBrowsersToClose` / `Cef.Shutdown`（`D:\System Dir\Downloads\CefSharp\CefSharp.Core\Cef.cs:177-236, 308, 464, 706-735`）
 - **CEF 头文件**：`.cef/156.0.31_windows_x86_64/include/capi/cef_app_capi.h:148-190`
 
 ### 4.1 生命周期状态机、关闭屏障与错误枚举
 
 ```rust
-// crates/rust-cef-core/src/contracts.rs#L1145-L1159
+// crates/cef-rs-core/src/contracts.rs#L1145-L1159
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RuntimeState {
     Starting,
@@ -360,7 +360,7 @@ pub enum InitializeOutcome {
     ProcessExitRequired { exit_code: Option<i32> },
 }
 
-// crates/rust-cef-core/src/runtime.rs#L40-L67
+// crates/cef-rs-core/src/runtime.rs#L40-L67
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ShutdownDecision {
     NotRequested,
@@ -382,10 +382,10 @@ pub enum ShutdownDecision {
 pub struct ShutdownBarrier { /* outcome, deadline, state, ready */ }
 ```
 
-[`ShutdownBarrier`](../../crates/rust-cef-core/src/runtime.rs#L62-L159) 是纯无原生依赖关闭状态机，暴露：`new(outcome)`、`request(deadline)`、`accepts_work() -> bool`、`state() -> RuntimeState`、`may_finish() -> bool`、`observe(browsers, pending_tasks, pending_requests, now) -> ShutdownDecision` 与 `finish()`。`Runtime` 在其之上再叠加强制原生门控（`pending_profiles + callbacks_in_flight + profile_cookies.pending()` 与 `pending_cookie_flushes`）。
+[`ShutdownBarrier`](../../crates/cef-rs-core/src/runtime.rs#L62-L159) 是纯无原生依赖关闭状态机，暴露：`new(outcome)`、`request(deadline)`、`accepts_work() -> bool`、`state() -> RuntimeState`、`may_finish() -> bool`、`observe(browsers, pending_tasks, pending_requests, now) -> ShutdownDecision` 与 `finish()`。`Runtime` 在其之上再叠加强制原生门控（`pending_profiles + callbacks_in_flight + profile_cookies.pending()` 与 `pending_cookie_flushes`）。
 
 ```rust
-// crates/rust-cef-runtime/src/runtime.rs#L74-L193
+// crates/cef-rs-runtime/src/runtime.rs#L74-L193
 #[derive(Debug)]
 pub enum StartError {
     AlreadyActive,
@@ -472,16 +472,16 @@ pub struct ShutdownCompletion {
 > **关键不变量与差异块**：
 > 1. **`ProcessExitRequired` 零容错准则**：若 `cef::initialize` 返回 `!= 1`，`Runtime::start` 读取 `get_exit_code()` 后立刻调用 `profiles.abandon_all()`、`root_lease.abandon()` 与 `std::mem::forget(app)`，并永久持有 `ProcessToken` 内核互斥量直到进程退出。宿主**严禁**再调 `cef::shutdown` 或重试 `Runtime::start`（再调会于进入任何 `libcef` 入口前在 `ProcessLease::acquire()` 返回 `StartError::AlreadyActive`），必须直接使用返回的 `exit_code` 结束进程。若在 `lease.commit()` **之前**失败（如 `Deployment`、`InvalidSettings`、`StoragePath`），`ProcessLease` 通过 RAII 释放，可修复后在同一进程重试 `start`。
 > 2. **两阶段关闭铁律**：`deadline` **永远不能**授权提前销毁未关闭实例或跳过 `cef::shutdown` 前的计数检查。只有 `poll_shutdown` 为 `Ready` 且 `finish_shutdown` 内全部原生门复检通过，才释放引用并执行唯一一次 `cef::shutdown`。
-> 3. **`Drop for Runtime` 安全退让**（[`runtime.rs:2583-2604`](../../crates/rust-cef-runtime/src/runtime.rs#L2583-L2604)）：若宿主未完成 `finish_shutdown()` 就直接销毁 `Runtime`，`Drop` 会刻意泄露原生浏览器/Profile/`AppOwner`/文件锁（`abandon_*`），绝不在析构器中调用 `cef::shutdown()`，交由操作系统在进程退出时回收。
+> 3. **`Drop for Runtime` 安全退让**（[`runtime.rs:2583-2604`](../../crates/cef-rs-runtime/src/runtime.rs#L2583-L2604)）：若宿主未完成 `finish_shutdown()` 就直接销毁 `Runtime`，`Drop` 会刻意泄露原生浏览器/Profile/`AppOwner`/文件锁（`abandon_*`），绝不在析构器中调用 `cef::shutdown()`，交由操作系统在进程退出时回收。
 
 ### 4.3 诊断接口：`RuntimeDiagnostics` 与 `ExecutorStats`
 
-- `pub fn diagnostics(&self) -> RuntimeDiagnostics`（[`runtime.rs:2522`](../../crates/rust-cef-runtime/src/runtime.rs#L2522)）
-- `pub fn observed_backend(&self) -> Option<RenderPreference>`（[`runtime.rs:2574`](../../crates/rust-cef-runtime/src/runtime.rs#L2574)）：仅在收到真实 `on_paint` / `on_accelerated_paint` 后报告实际观测后端。
-- `pub fn frame_count(&self) -> u64`（[`runtime.rs:2578`](../../crates/rust-cef-runtime/src/runtime.rs#L2578)）
+- `pub fn diagnostics(&self) -> RuntimeDiagnostics`（[`runtime.rs:2522`](../../crates/cef-rs-runtime/src/runtime.rs#L2522)）
+- `pub fn observed_backend(&self) -> Option<RenderPreference>`（[`runtime.rs:2574`](../../crates/cef-rs-runtime/src/runtime.rs#L2574)）：仅在收到真实 `on_paint` / `on_accelerated_paint` 后报告实际观测后端。
+- `pub fn frame_count(&self) -> u64`（[`runtime.rs:2578`](../../crates/cef-rs-runtime/src/runtime.rs#L2578)）
 
 ```rust
-// crates/rust-cef-runtime/src/executor.rs#L516-L522
+// crates/cef-rs-runtime/src/executor.rs#L516-L522
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ExecutorStats {
     pub posted: u64,
@@ -509,21 +509,21 @@ pub struct ExecutorStats {
 
 ## 5. Profile 与 `RequestContext` 隔离 API
 
-- **路径**：[`crates/rust-cef-core/src/profiles.rs`](../../crates/rust-cef-core/src/profiles.rs)、[`crates/rust-cef-runtime/src/profiles.rs`](../../crates/rust-cef-runtime/src/profiles.rs)、[`crates/rust-cef-runtime/src/profile_paths.rs`](../../crates/rust-cef-runtime/src/profile_paths.rs)、[`crates/rust-cef-runtime/src/profile_cookies.rs`](../../crates/rust-cef-runtime/src/profile_cookies.rs)、[`crates/rust-cef-runtime/src/profile_flush.rs`](../../crates/rust-cef-runtime/src/profile_flush.rs)
+- **路径**：[`crates/cef-rs-core/src/profiles.rs`](../../crates/cef-rs-core/src/profiles.rs)、[`crates/cef-rs-runtime/src/profiles.rs`](../../crates/cef-rs-runtime/src/profiles.rs)、[`crates/cef-rs-runtime/src/profile_paths.rs`](../../crates/cef-rs-runtime/src/profile_paths.rs)、[`crates/cef-rs-runtime/src/profile_cookies.rs`](../../crates/cef-rs-runtime/src/profile_cookies.rs)、[`crates/cef-rs-runtime/src/profile_flush.rs`](../../crates/cef-rs-runtime/src/profile_flush.rs)
 - **CefSharp 对照**：`IRequestContext`（`D:\System Dir\Downloads\CefSharp\CefSharp\IRequestContext.cs:24-294`）与 `RequestContext`（`D:\System Dir\Downloads\CefSharp\CefSharp.Core\RequestContext.cs:16-250`）
 - **CEF 头文件**：`.cef/156.0.31_windows_x86_64/include/capi/cef_request_context_capi.h:129-399`
 
 ### 5.1 核心配置、目录表、路径守卫与错误
 
 ```rust
-// crates/rust-cef-core/src/contracts.rs#L464-L468
+// crates/cef-rs-core/src/contracts.rs#L464-L468
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ProfileConfig {
     pub name: String,
     pub storage: ProfileStorage,
 }
 
-// crates/rust-cef-core/src/profiles.rs#L6-L36
+// crates/cef-rs-core/src/profiles.rs#L6-L36
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ProfileState { Pending, Ready, Failed }
 
@@ -544,7 +544,7 @@ pub struct ProfileRegistration {
     pub is_new: bool,
 }
 
-// crates/rust-cef-runtime/src/profiles.rs#L53-L106
+// crates/cef-rs-runtime/src/profiles.rs#L53-L106
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ProfileCreateError {
     Profile(ProfileError),
@@ -569,16 +569,16 @@ pub struct ProfileComparison {
 
 | 组件 | 关键规则 / 边界 / 错误 |
 | --- | --- |
-| [`ProfileCatalog`](../../crates/rust-cef-core/src/profiles.rs#L49-L270) | 唯一准备度权威状态机；`reserve(config)` 校验名称非空/无前后空白/非 `"default"`，同配置复用（`is_new = false`），同名称不同配置报错 `ConfigConflict`；`select(profile)` 对未知、外源或未就绪句柄均报错，绝不悄悄回退到默认 Context |
-| [`RootLease`](../../crates/rust-cef-runtime/src/profile_paths.rs#L142-L191) | 在 `root_cache_path` 下以 `share_mode(0)` + `FILE_FLAG_OPEN_REPARSE_POINT` 独占锁 `.rust-cef-gpui.lease`；并发占用返回 `StoragePathError::LeaseInUse` |
-| [`ProfilePaths`](../../crates/rust-cef-runtime/src/profile_paths.rs#L193-L244) | 对具名 `Persistent` 目录做重解析点检查（`0x400 -> Reparse`）、禁止父级穿越（`Traversal`）、禁止使用 `root` / `Default` / `System Profile` / `Guest Profile`（`ReservedDefault`）、**强制为 `root_cache_path` 直接子目录**（`NotDirectChild`，防 Chrome 运行时静默降级为内存 OTR）且互不重叠（`Overlap`） |
+| [`ProfileCatalog`](../../crates/cef-rs-core/src/profiles.rs#L49-L270) | 唯一准备度权威状态机；`reserve(config)` 校验名称非空/无前后空白/非 `"default"`，同配置复用（`is_new = false`），同名称不同配置报错 `ConfigConflict`；`select(profile)` 对未知、外源或未就绪句柄均报错，绝不悄悄回退到默认 Context |
+| [`RootLease`](../../crates/cef-rs-runtime/src/profile_paths.rs#L142-L191) | 在 `root_cache_path` 下以 `share_mode(0)` + `FILE_FLAG_OPEN_REPARSE_POINT` 独占锁 `.rust-cef-gpui.lease`；并发占用返回 `StoragePathError::LeaseInUse` |
+| [`ProfilePaths`](../../crates/cef-rs-runtime/src/profile_paths.rs#L193-L244) | 对具名 `Persistent` 目录做重解析点检查（`0x400 -> Reparse`）、禁止父级穿越（`Traversal`）、禁止使用 `root` / `Default` / `System Profile` / `Guest Profile`（`ReservedDefault`）、**强制为 `root_cache_path` 直接子目录**（`NotDirectChild`，防 Chrome 运行时静默降级为内存 OTR）且互不重叠（`Overlap`） |
 
 ### 5.2 `Runtime` Profile 方法与非持有票据明细
 
 - **票据类型**：
-  - [`ProfileComparisonTicket`](../../crates/rust-cef-runtime/src/profiles.rs#L126-L154)：`runtime()`、`sequence()`、`poll() -> Option<Result<ProfileComparison, ProfileCreateError>>`（内部持有 `Weak<ProfileManager>`，Drop 自动销毁记录且永不延长原生引用）
-  - [`ProfileSchemeTicket`](../../crates/rust-cef-runtime/src/profiles.rs#L175-L199)：`runtime()`、`sequence()`、`poll() -> Option<Result<(), ProfileCreateError>>`
-  - [`CookieFlushStatus`](../../crates/rust-cef-runtime/src/profile_flush.rs#L19-L23)：`Pending` / `Complete` / `Failed(ProfileCreateError)`；[`CookieFlushTicket::poll(&self) -> CookieFlushStatus`](../../crates/rust-cef-runtime/src/profile_flush.rs#L31)
+  - [`ProfileComparisonTicket`](../../crates/cef-rs-runtime/src/profiles.rs#L126-L154)：`runtime()`、`sequence()`、`poll() -> Option<Result<ProfileComparison, ProfileCreateError>>`（内部持有 `Weak<ProfileManager>`，Drop 自动销毁记录且永不延长原生引用）
+  - [`ProfileSchemeTicket`](../../crates/cef-rs-runtime/src/profiles.rs#L175-L199)：`runtime()`、`sequence()`、`poll() -> Option<Result<(), ProfileCreateError>>`
+  - [`CookieFlushStatus`](../../crates/cef-rs-runtime/src/profile_flush.rs#L19-L23)：`Pending` / `Complete` / `Failed(ProfileCreateError)`；[`CookieFlushTicket::poll(&self) -> CookieFlushStatus`](../../crates/cef-rs-runtime/src/profile_flush.rs#L31)
 
 | `Runtime` 方法签名 | 线程与生命周期语义 |
 | --- | --- |
@@ -595,13 +595,13 @@ pub struct ProfileComparison {
 
 ## 6. 浏览器创建、会话状态机、控制句柄与一次性视图附着
 
-- **路径**：[`crates/rust-cef-core/src/contracts.rs#L652-L1063`](../../crates/rust-cef-core/src/contracts.rs#L652-L1063)、[`crates/rust-cef-core/src/session.rs`](../../crates/rust-cef-core/src/session.rs)、[`crates/rust-cef-core/src/ports.rs#L44-L1550`](../../crates/rust-cef-core/src/ports.rs#L44-L1550)、[`crates/rust-cef-runtime/src/runtime.rs#L119-L130, L867-L942, L1702-L1851`](../../crates/rust-cef-runtime/src/runtime.rs#L1702-L1851)、[`crates/rust-cef-runtime/src/attachment.rs`](../../crates/rust-cef-runtime/src/attachment.rs)
+- **路径**：[`crates/cef-rs-core/src/contracts.rs#L652-L1063`](../../crates/cef-rs-core/src/contracts.rs#L652-L1063)、[`crates/cef-rs-core/src/session.rs`](../../crates/cef-rs-core/src/session.rs)、[`crates/cef-rs-core/src/ports.rs#L44-L1550`](../../crates/cef-rs-core/src/ports.rs#L44-L1550)、[`crates/cef-rs-runtime/src/runtime.rs#L119-L130, L867-L942, L1702-L1851`](../../crates/cef-rs-runtime/src/runtime.rs#L1702-L1851)、[`crates/cef-rs-runtime/src/attachment.rs`](../../crates/cef-rs-runtime/src/attachment.rs)
 - **CefSharp 对照**：`IWebBrowser`（`D:\System Dir\Downloads\CefSharp\CefSharp\IWebBrowser.cs:14-183`）与 `IBrowserAdapter.CreateBrowser`（`D:\System Dir\Downloads\CefSharp\CefSharp\Internals\IBrowserAdapter.cs:13-23`）
 
 ### 6.1 几何、表面模式与配置类型
 
 ```rust
-// crates/rust-cef-core/src/contracts.rs#L652-L785, L1045-L1062
+// crates/cef-rs-core/src/contracts.rs#L652-L785, L1045-L1062
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RenderPreference { SoftwareRequired, D3d11Required, Auto }
 
@@ -685,20 +685,20 @@ pub enum BrowserCreateError {
 
 ### 6.2 `Session` 状态机与 `COMMAND_CAPACITY = 256`
 
-[`Session`](../../crates/rust-cef-core/src/session.rs#L17-L185) 限制单浏览器未消费命令上限为 `COMMAND_CAPACITY = 256`，并在核心层按表面模式强制拦截跨界命令：
+[`Session`](../../crates/cef-rs-core/src/session.rs#L17-L185) 限制单浏览器未消费命令上限为 `COMMAND_CAPACITY = 256`，并在核心层按表面模式强制拦截跨界命令：
 - `Offscreen` 浏览器拒绝 `BrowserCommand::SetNativeBounds` 与 `NotifyParentMoved`（返回 `EngineError::InvalidRequest`）；
 - `NativeChildHwnd` 浏览器拒绝 OSR 专有命令（`SetViewport`、`SetScreenOrigin`、`SetClientOffset`、`MouseClick`、`Input`、`TouchEvent`、`DragTarget`、`FinishOutboundDrag`、`FinishOsrDrag`）。
 
 ### 6.3 `Runtime::create_browser`、`attach_browser`、`BrowserAttachment` 与 `RuntimeBrowserBridge`
 
-- **`Runtime::create_browser(&mut self, config: BrowserConfig) -> Result<BrowserHandle, BrowserCreateError>`**（[`runtime.rs:1702-1851`](../../crates/rust-cef-runtime/src/runtime.rs#L1702-L1851)）：
+- **`Runtime::create_browser(&mut self, config: BrowserConfig) -> Result<BrowserHandle, BrowserCreateError>`**（[`runtime.rs:1702-1851`](../../crates/cef-rs-runtime/src/runtime.rs#L1702-L1851)）：
   按顺序验证：`initial_url` 非空白 -> `surface_mode.validate_for_runtime(windowless_rendering_enabled)` & Win32 `IsWindow` -> `Offscreen` 视口与像素尺寸未溢出 `16384` -> `Runtime::state() == Ready` 且未排水 -> `TrustedContentPolicy` -> `profiles.select(config.profile)`（坏句柄不回退） -> 向 CEF UI 线程投递 `TaskPayload::Create` 并返回 `BrowserHandle`。
-- **`Runtime::attach_browser(&self, handle: &BrowserHandle) -> Result<BrowserAttachment, AttachmentError>`**（[`runtime.rs:906-930`](../../crates/rust-cef-runtime/src/runtime.rs#L906-L930)）：
+- **`Runtime::attach_browser(&self, handle: &BrowserHandle) -> Result<BrowserAttachment, AttachmentError>`**（[`runtime.rs:906-930`](../../crates/cef-rs-runtime/src/runtime.rs#L906-L930)）：
   - **一次性粘性认领**：即使随手丢弃返回的 `BrowserAttachment`，二次调用仍返 `Err(AttachmentError::AlreadyAttached)`；`SessionState::Creating` 状态允许附着。
   - `Drop for BrowserAttachment`：仅在纯句柄上提交 `CloseMode::Graceful`，不触碰原生对象。
 
 ```rust
-// crates/rust-cef-runtime/src/attachment.rs#L142-L279, L290-L404
+// crates/cef-rs-runtime/src/attachment.rs#L142-L279, L290-L404
 #[derive(Debug)]
 pub enum AttachmentError { Engine(EngineError), AlreadyAttached }
 
@@ -720,7 +720,7 @@ pub struct RuntimeBrowserBridge { /* browser: BrowserId, registry: Weak<UiRegist
 
 ### 6.4 `BrowserHandle` 与 `Runtime` 浏览器查询接口
 
-[`BrowserHandle`](../../crates/rust-cef-core/src/ports.rs#L1344-L1494)（`Clone + Send + Sync`）暴露：
+[`BrowserHandle`](../../crates/cef-rs-core/src/ports.rs#L1344-L1494)（`Clone + Send + Sync`）暴露：
 - 控制与快照：`submit(command)`、`snapshot() -> BrowserSnapshot`、`input_snapshot()`、`ime_snapshot()`、`evaluate_script(...)`、`request_close(mode: CloseMode) -> CloseTicket`（`CloseTicket::result() -> CloseResult::{Pending, Cancelled, Closed}`）；
 - 锁外事件排空：`take_ux_events()`、`take_js_events()`、`take_view_events()`（详见 [事件与回调](events-and-callbacks.md)）；
 - 高频合并通道：`is_fast_input_ready()`、`submit_mouse_move_fast(...)`、`submit_mouse_wheel_fast(...)`、`submit_zoom_level_fast(level)`、`submit_osr_drag_move_fast(...)`；
@@ -739,7 +739,7 @@ use std::{
     sync::Arc,
     time::{Duration, Instant},
 };
-use rust_cef_core::{
+use cef_rs_core::{
     contracts::{
         BrowserConfig, BrowserOptions, ProfileConfig, ProfileStorage, RenderPreference,
         RuntimeConfig, RuntimeFiles, ThreadMode, TrustedContentPolicy, Viewport,
@@ -750,7 +750,7 @@ use rust_cef_core::{
     },
     profiles::ProfileState,
 };
-use rust_cef_runtime::runtime::{Runtime, RuntimeServices, ShutdownStatus, StartError};
+use cef_rs_runtime::runtime::{Runtime, RuntimeServices, ShutdownStatus, StartError};
 
 struct HostServices;
 impl BrowserEventSink for HostServices {
@@ -768,7 +768,7 @@ fn run_host(app_dir: PathBuf) -> Result<(), Box<dyn std::error::Error>> {
         .thread_mode(ThreadMode::Threaded)
         .files(RuntimeFiles {
             directory: app_dir.clone(),
-            helper_executable: app_dir.join("rust-cef-helper.exe"),
+            helper_executable: app_dir.join("cef-rs-helper.exe"),
         })
         .root_cache_path(app_dir.join("cache-root"))
         .default_profile(ProfileStorage::Memory)
@@ -834,8 +834,8 @@ fn run_host(app_dir: PathBuf) -> Result<(), Box<dyn std::error::Error>> {
 
 ```rust,no_run
 use std::time::{Duration, Instant};
-use rust_cef_core::ports::CloseMode;
-use rust_cef_runtime::runtime::{Runtime, ShutdownStatus};
+use cef_rs_core::ports::CloseMode;
+use cef_rs_runtime::runtime::{Runtime, ShutdownStatus};
 
 fn drive_integrated_shutdown(runtime: &mut Runtime) {
     let ticket = runtime.request_shutdown(CloseMode::Graceful, Instant::now() + Duration::from_secs(5));

@@ -25,6 +25,6 @@
 ## Impact
 
 - 依赖：`gpui` → `gpui-pre 0.3.12`，新增 `gpui-component 0.9.1` 及其传递依赖；`Cargo.lock` 全量重生成。
-- 代码：`src/ui.rs`（输入事件名）、`src/browser/ole_drag.rs`（`windows` 绑定）、`src/windows.rs`（应用启动 API）、`src/browser/render_handler.rs`（渲染/IME 回调签名可能变化）。
+- 代码：`examples/gpui-demo/src/ui.rs`（输入事件名）、`examples/gpui-demo/src/browser/ole_drag.rs`（`windows` 绑定）、`examples/gpui-demo/src/windows.rs`（应用启动 API）、`examples/gpui-demo/src/browser/render_handler.rs`（渲染/IME 回调签名可能变化）。
 - 验证：`scripts/check.ps1` 的全套自测、`scripts/resize-test.py`、`scripts/os-input-test.py`、`scripts/drag-quality-test.py` 需要在新基线上重跑。
 - 风险：`gpui-pre` 是预发布线，API 会继续变动；`gpui-component` 精确锁定 `=0.3.12`，升级必须等其跟进。

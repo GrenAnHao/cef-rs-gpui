@@ -13,7 +13,7 @@
 ```powershell
 & scripts/package-component.ps1 `
     -HostExecutable 'D:\build\my host.exe' `
-    -HelperExecutable 'D:\build\rust-cef-helper.exe' `
+    -HelperExecutable 'D:\build\cef-rs-helper.exe' `
     -CefPath 'D:\sdk\156.0.31_windows_x86_64' `
     -OutputDirectory 'D:\release\my application' `
     -HostBuildVersion 'host-build-2026-11-26'
@@ -28,7 +28,7 @@ schema 1 的字段和取舍见 [部署决定](../.agents/notes/implemented/archi
 宿主传入绝对发行根和 helper 路径；不以 cwd 推断资源。实际接口为：
 
 ```rust
-use rust_cef_runtime::{contracts::RuntimeFiles, deployment::validate_files};
+use cef_rs_runtime::{contracts::RuntimeFiles, deployment::validate_files};
 
 fn check_distribution(files: &RuntimeFiles)
     -> Result<(), Box<dyn std::error::Error>>
@@ -44,7 +44,7 @@ fn check_distribution(files: &RuntimeFiles)
 
 ## 独立 helper 行为
 
-helper（`crates/rust-cef-helper`）只接受非空 CEF `--type` 候选，随后由 `execute_process` 判断。无 type/空 type 直接诊断并退出 2，不创建 GPUI Application、Browser 或调用 initialize。CEF 的 `-1` 非子进程哨兵也拒绝；其他 `i32` 返回码透传，不截成八位。Windows MSVC 下 `crates/rust-cef-helper/build.rs` 嵌入 `app.manifest`（Windows 10/11 兼容声明与 `PerMonitorV2`，对照 `CefSharp.BrowserSubprocess/app.manifest:1-45`），保证 GPU 子进程与宿主一致感知 Windows 10/11，避免窗口化 DevTools 打开时触发共享上下文崩溃。
+helper（`crates/cef-rs-helper`，产出 `cef-rs-helper.exe`）只接受非空 CEF `--type` 候选，随后由 `execute_process` 判断。无 type/空 type 直接诊断并退出 2，不创建 GPUI Application、Browser 或调用 initialize。CEF 的 `-1` 非子进程哨兵也拒绝；其他 `i32` 返回码透传，不截成八位。Windows MSVC 下 `crates/cef-rs-helper/build.rs` 嵌入 `app.manifest`（Windows 10/11 兼容声明与 `PerMonitorV2`，对照 `CefSharp.BrowserSubprocess/app.manifest:1-45`），保证 GPU 子进程与宿主一致感知 Windows 10/11，避免窗口化 DevTools 打开时触发共享上下文崩溃。
 
 宿主必须把已验证的独立 helper 绝对路径接到 CEF `browser_subprocess_path`。有效 renderer/GPU/utility 的参数由 CEF 构造；不要手工执行一个 `--type=renderer` 就当作宿主/Browser 接入成功。子进程没有宿主 App 实例的隐式继承，现有 bootstrap 不提供自定义 scheme/JS 桥。
 
@@ -127,11 +127,11 @@ SoftwareRequired 与 D3d11Required 均通过受 `FrameSource` 管控的通道交
 
 正常退出须 `request_shutdown(mode, deadline)`，继续非阻塞 `poll_shutdown(&ticket)`，只有Ready后在初始化主线程执行 `finish_shutdown()`。Draining/Blocked新增pending_profiles诊断，与pending_tasks分别计数；期限不授权销毁或shutdown。context/handler在shutdown前释放，最后一个Browser关闭后profile仍留Runtime以便复用，不删除宿主持久目录。实际双模式内存共享/隔离与G1回归见[验证记录](validation.md)。
 
-## 交付支持矩阵与版本清单（2026-11-26 / `v0.2.0`）
+## 交付支持矩阵与版本清单
 
-- **固定版本清单（`cef-rs-gpui` SDK & Release）**：Windows x64 MSVC、Rust/Cargo（edition 2024）、`gpui-pre =0.3.12`、`gpui-pre-platform =0.3.12`、`gpui-component =0.9.1`、`cef-rs` `7b6bf84e76e919790bd61df077e29dc4132eb5e2`、CEF `156.0.31`（234 项运行时文件）；CefSharp 行为基线参照 `156.0.15`。
+- **固定版本清单（`cef-rs-gpui` SDK & Release）**：Windows x64 MSVC、Rust/Cargo（edition 2024）、`gpui-pre =0.3.12`、`gpui-pre-platform =0.3.12`、`gpui-component =0.9.1`（仅 `legacy-demo`）、`cef-rs` `7b6bf84e76e919790bd61df077e29dc4132eb5e2`、CEF `156.0.31`（234 项运行时文件）；CefSharp 行为基线参照 `156.0.15`。
 - **自动化 CI 与 Release 流水线**：
-  - [`.github/workflows/ci.yml`](../.github/workflows/ci.yml)：跨平台执行 `cargo fmt --check`、`cargo test --locked -p rust-cef-core` 与 `cargo check --locked -p rust-cef-ui`，并在 `windows-latest` 上导出缓存 CEF `156.0.31`、运行 `scripts/check.ps1` 及 `--workspace` / `gpui-cef-example` / `gpui-cef-component-demo` 单测；
-  - [`.github/workflows/release.yml`](../.github/workflows/release.yml)：在 tag `v*` 或 `workflow_dispatch` 时以 Release 编译 `gpui-cef-component-demo`、`gpui-cef-example` 与 `rust-cef-helper`，调用 [`scripts/package-component.ps1`](../scripts/package-component.ps1) 生成并逐文件校验 `component-runtime.json`，最终产出 `.zip`、`.sha256` 与 `SHA256SUMS.txt`。
-- **离仓冷启动验证（历史 `r468` / CEF `156.0.31` 基线）**：`test-component-distribution.ps1 -Release -ProfileRestart`（16/16，涵盖双模式 × 双后端默认 `Memory` 消失 / 命名 `Persistent` 保留、非默认可执行文件名、缺失 helper 诊断与无开发 `PATH`）及 `test-component-demo.ps1 -Release -ReleasePathGuards`（5/5）均在离仓环境通过；受管 DevTools 默认关闭，显式启用后经 `AuxiliaryResourcePolicy` + `rust-cef-helper/app.manifest` 渲染正常并退场干净（`AuxDevTools` / `MenuDevTools` 8/8）。
+  - [`.github/workflows/ci.yml`](../.github/workflows/ci.yml)：跨平台执行 `cargo fmt --check`、`cargo test --locked -p cef-rs-core` 与 `cargo check --locked -p cef-rs-ui`（以及通用门面 `cef-rs-component` 检查），并在 `windows-latest` 上导出缓存 CEF `156.0.31`、运行 `scripts/check.ps1` 及 `--workspace` / `gpui-cef-example` / `gpui-cef-component-demo` 单测；
+  - [`.github/workflows/release.yml`](../.github/workflows/release.yml)：在 tag `v*` 或 `workflow_dispatch` 时以 Release 编译 `gpui-cef-component-demo`、`gpui-cef-example`（均来自 `examples/gpui-demo`）与 `cef-rs-helper`，调用 [`scripts/package-component.ps1`](../scripts/package-component.ps1) 生成并逐文件校验 `component-runtime.json`，最终产出 `.zip`、`.sha256` 与 `SHA256SUMS.txt`。（注：已发布的 `v0.2.0` Release 压缩包构建于更名之前，内含旧文件名 `rust-cef-helper.exe`；当前源码与打包脚本产出 `cef-rs-helper.exe`。）
+- **离仓冷启动验证（历史 `r468` / CEF `156.0.31` 基线）**：`test-component-distribution.ps1 -Release -ProfileRestart`（16/16，涵盖双模式 × 双后端默认 `Memory` 消失 / 命名 `Persistent` 保留、非默认可执行文件名、缺失 helper 诊断与无开发 `PATH`）及 `test-component-demo.ps1 -Release -ReleasePathGuards`（5/5）均在离仓环境通过；受管 DevTools 默认关闭，显式启用后经 `AuxiliaryResourcePolicy` + `cef-rs-helper/app.manifest`（历史记录时为 `rust-cef-helper/app.manifest`）渲染正常并退场干净（`AuxDevTools` / `MenuDevTools` 8/8）。
 - **已批准边界豁免**：物理 110% DPI（Windows GUI 25% 步进与 `CefSharp.Wpf/ChromiumWebBrowser.cs:2735-2739` 一致）、Print `131` 与真实打印作业提交、UIPI 下 OS 中文候选窗视觉采纳（IMM32 与活跃 CJK 组合期临时 1×1 caret 实窗回读已验证），以及早期离线 CEF 146.0.9 拼写建议 `200..=206`（已修复 `WritableCefString` 使 `SetPreference` 返回 true，受限于无 OS `en-US` 语言包与离线 `TrustedContentPolicy`）。

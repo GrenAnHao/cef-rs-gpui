@@ -1,6 +1,20 @@
 # 版本与变更记录
 
+## Unreleased（通用核心 + 独立适配器工作区结构重构）
+
+- **纯虚拟根 Workspace 与零 GPUI 核心边界**：
+  - 将根 [`Cargo.toml`](../Cargo.toml) 转为纯虚拟 workspace（移除根 `[package]` 与根 `[workspace.dependencies]` 中的 GPUI 相关条目），`default-members` 仅包含 `crates/cef-rs-{core,runtime,helper,ui,component}` 五个零 GPUI 依赖的通用包。
+  - 原 `crates/rust-cef-{core,runtime,helper,ui}` 更名为 `crates/cef-rs-{core,runtime,helper,ui}`（均为 `0.1.0`、`publish = false`）；子进程二进制由 `rust-cef-helper`（`rust-cef-helper.exe`）更名为 `cef-rs-helper`（`cef-rs-helper.exe`）。
+  - 新增 UI 工具包无关通用门面 crate [`crates/cef-rs-component`](../crates/cef-rs-component)（`0.1.0`、`publish = false`），集中重导出 `cef-rs-core`、`cef-rs-runtime`、`cef-rs-ui` 既有公开 API 且零 GPUI 依赖，为后续新适配器（规划中的 Rune 适配器 `cef-rs-rune`，尚未落地）预留边界。
+- **独立 GPUI 适配器与示例拆出**：
+  - 原 `crates/rust-cef-gpui` 迁至 [`adapters/gpui`](../adapters/gpui)（包名 `cef-rs-gpui`，`0.1.0`、`publish = false`），直接声明对 `gpui-pre` 的依赖并复用根 `[patch.crates-io]`。
+  - 原根包下的 `src/**` 与 `examples/bing_cn.rs` 迁至独立示例包 [`examples/gpui-demo`](../examples/gpui-demo)（包名 `cef-rs-gpui-examples`，`0.2.0`、`publish = false`），完整保留原有用户侧可执行文件名（`gpui-cef-component-demo`、`gpui-cef-example`、`gpui-cef-poc` 及示例 `bing_cn`）与脚本入口。
+- **兼容性说明**：
+  - 行为、CEF 固定版本（`156.0.31` / `cef-rs 7b6bf84e76e919790bd61df077e29dc4132eb5e2`）、运行时协议标识（`CUSTOM_SCHEMES_SWITCH = "rust-cef-custom-schemes"`、`window.rustCef`、`HELPER_STAMP` 等）与已发布的 `v0.2.0` Release 压缩包链接保持不变；已发布的 `v0.2.0` Windows x64 压缩包内仍包含历史文件名 `rust-cef-helper.exe`，当前源码与打包脚本构建产出 `cef-rs-helper.exe`。
+
 ## v0.2.0（2026-11-26）
+
+> 注：本节为 `v0.2.0` 历史发布记录，保留当时包名与路径（已发布的 `v0.2.0` Windows x64 Release 压缩包内仍包含 `rust-cef-helper.exe`）。
 
 - **公开 SDK 演进（`crates/rust-cef-gpui` / `crates/rust-cef-runtime`）**：
   - 导出零新增外部依赖的 `rust_cef_gpui::js_repository`（`JsObjectRepository`、`JsBindingSettings`、`BoundObject`、`JsValue`、`JsDate`、`JsCallbackHandle`、内置 RFC-8259 有界 JSON 编解码）与 `rust_cef_runtime::policy_native::JsRepositorySettings`，对齐 CefSharp `IJavascriptObjectRepository` 并保持 `window.rustCef` 冻结同源安全门禁。

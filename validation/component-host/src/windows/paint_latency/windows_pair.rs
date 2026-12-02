@@ -305,7 +305,7 @@ impl Pair {
         let mut capture = || -> Result<String, String> {
             self.both_still_owned()?;
             // Runtime test-support enumeration happens outside the GPUI update.
-            let inventory = rust_cef_gpui::test_support::probe_dxgi_adapters()?;
+            let inventory = cef_rs_gpui::test_support::probe_dxgi_adapters()?;
             let mut windows = Vec::with_capacity(2);
             for (root, expected, hwnd) in [
                 (a_root, self.gpui_a, self.a.hwnd),

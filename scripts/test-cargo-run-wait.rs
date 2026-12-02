@@ -14,6 +14,8 @@ fn main() {
         [
             "run",
             "--locked",
+            "-p",
+            "cef-rs-gpui-examples",
             "--no-default-features",
             "--features",
             "legacy-demo",

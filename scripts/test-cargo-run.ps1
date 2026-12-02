@@ -14,7 +14,7 @@ try {
     $stdout = Join-Path $root "target\cargo-run.stdout.log"
     $stderr = Join-Path $root "target\cargo-run.stderr.log"
     $env:POC_EXIT_AFTER_MS = "5000"
-    $process = Start-Process -FilePath (Get-Command cargo).Source -ArgumentList @('run','--locked','--no-default-features','--features','legacy-demo','--bin','gpui-cef-poc') `
+    $process = Start-Process -FilePath (Get-Command cargo).Source -ArgumentList @('run','--locked','-p','cef-rs-gpui-examples','--no-default-features','--features','legacy-demo','--bin','gpui-cef-poc') `
         -WorkingDirectory $root -RedirectStandardOutput $stdout -RedirectStandardError $stderr -PassThru
     try {
         # Wait for Cargo itself, not long-lived compiler helpers in its process tree.

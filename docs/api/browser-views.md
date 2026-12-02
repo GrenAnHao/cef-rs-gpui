@@ -1,8 +1,8 @@
 # Browser Views、Surface 管线与帧传输 API 参考
 
 > **文档元数据**
-> - **所属 Crate / 模块**：[`rust-cef-gpui`](../../crates/rust-cef-gpui/src/lib.rs)（`view`、`native_view`、`composition`、`events`）、[`rust-cef-ui`](../../crates/rust-cef-ui/src/lib.rs)（`surface`、`native_slot`、`binding`、`dispatcher`）、[`rust-cef-core`](../../crates/rust-cef-core/src/lib.rs)（`mailbox`、`frame_budget`、`frame_store`、`frame_layout`、`resize_recovery`、`ports`）、[`rust-cef-runtime`](../../crates/rust-cef-runtime/src/lib.rs)（`capture`、`resize`、`native_hwnd`、`client`、`devtools`）
-> - **进程归属**：Browser 宿主进程（UI 呈现线程与 CEF 捕获回调线程之间通过原子槽追踪器与有界邮件箱隔离交互；`rust-cef-helper` 永不链接 `rust-cef-gpui` / `rust-cef-ui`）
+> - **所属 Crate / 模块**：[`cef-rs-gpui`](../../adapters/gpui/src/lib.rs)（`view`、`native_view`、`composition`、`events`）、[`cef-rs-ui`](../../crates/cef-rs-ui/src/lib.rs)（`surface`、`native_slot`、`binding`、`dispatcher`）、[`cef-rs-core`](../../crates/cef-rs-core/src/lib.rs)（`mailbox`、`frame_budget`、`frame_store`、`frame_layout`、`resize_recovery`、`ports`）、[`cef-rs-runtime`](../../crates/cef-rs-runtime/src/lib.rs)（`capture`、`resize`、`native_hwnd`、`client`、`devtools`）
+> - **进程归属**：Browser 宿主进程（UI 呈现线程与 CEF 捕获回调线程之间通过原子槽追踪器与有界邮件箱隔离交互；`cef-rs-helper` 永不链接 `cef-rs-gpui` / `cef-rs-ui`）
 > - **线程亲和性**：
 >   - `CefBrowser`、`NativeCefBrowser`、`UiComposition`、`SurfacePipeline`、`NativeSlotController`、`WindowToken`、`UiWakeReceiver` 为 UI 主线程对象（`WindowToken` 基于 `Rc<Cell<_>>`，明确 `!Send + !Sync`）；
 >   - `FrameMailbox`、`FrameSource`、`FrameBudget`、`SharedTextureSlotTracker`、`UiWakeSender` 为 `Send + Sync`，可在 CEF UI/捕获线程发布帧并在 UI 线程消费；
@@ -20,11 +20,11 @@
 ## 目录
 
 1. [双后端架构与选型约束（`Offscreen` vs `NativeChildHwnd`）](#1-双后端架构与选型约束offscreen-vs-nativechildhwnd)
-2. [GPUI OSR 视图：`CefBrowser`（`rust-cef-gpui`）](#2-gpui-osr-视图cefbrowserrust-cef-gpui)
-3. [GPUI Win32 原生子窗口视图：`NativeCefBrowser`（`rust-cef-gpui`）](#3-gpui-win32-原生子窗口视图nativecefbrowserrust-cef-gpui)
-4. [多视图调度器：`UiComposition`（`rust-cef-gpui`）](#4-多视图调度器uicompositionrust-cef-gpui)
-5. [UI 无关集成管线（`rust-cef-ui`）](#5-ui-无关集成管线rust-cef-ui)
-6. [核心帧邮件箱、4 槽 D3D11 纹理池、256 MiB 预算与缩放恢复（`rust-cef-core` / `rust-cef-runtime`）](#6-核心帧邮件箱4-槽-d3d11-纹理池256-mib-预算与缩放恢复rust-cef-core--rust-cef-runtime)
+2. [GPUI OSR 视图：`CefBrowser`（`cef-rs-gpui`）](#2-gpui-osr-视图cefbrowsercef-rs-gpui)
+3. [GPUI Win32 原生子窗口视图：`NativeCefBrowser`（`cef-rs-gpui`）](#3-gpui-win32-原生子窗口视图nativecefbrowsercef-rs-gpui)
+4. [多视图调度器：`UiComposition`（`cef-rs-gpui`）](#4-多视图调度器uicompositioncef-rs-gpui)
+5. [UI 无关集成管线（`cef-rs-ui`）](#5-ui-无关集成管线cef-rs-ui)
+6. [核心帧邮件箱、4 槽 D3D11 纹理池、256 MiB 预算与缩放恢复（`cef-rs-core` / `cef-rs-runtime`）](#6-核心帧邮件箱4-槽-d3d11-纹理池256-mib-预算与缩放恢复cef-rs-core--cef-rs-runtime)
 7. [典型用法示例（`CefBrowser` + `UiComposition` / `NativeCefBrowser` / `SurfacePipeline`）](#7-典型用法示例cefbrowser--uicomposition--nativecefbrowser--surfacepipeline)
 
 ---
@@ -39,13 +39,13 @@
 | 截图路径 | 直接取读 `FrameSource` 或按需读回 `readback_shared_texture` | 必须显式配置 `BrowserOptions::headless_cdp_enabled = true`，走瞬态 `CdpObserver` `Page.captureScreenshot` |
 | 混用 DevTools 限制 | 无独立限制 | 在 **`ThreadMode::Integrated`** 下若与 `Offscreen` 同 Runtime 混用并关闭 Chrome 风格 DevTools，既有 `Offscreen` 会停止 `on_paint`（仅 `Reload` 可恢复）；**`ThreadMode::Threaded` 不受影响** |
 
-> **错误导入注意**：`EngineError` 暴露在 `rust_cef_gpui::ports::EngineError`（或 `rust_cef_core::ports::EngineError`、`rust_cef_ui::ports::EngineError`），**不会**从 `rust_cef_gpui` 根模块直接导出。
+> **错误导入注意**：`EngineError` 暴露在 `cef_rs_gpui::ports::EngineError`（或 `cef_rs_core::ports::EngineError`、`cef_rs_ui::ports::EngineError`），**不会**从 `cef_rs_gpui` 根模块直接导出。
 
 ---
 
-## 2. GPUI OSR 视图：`CefBrowser`（`rust-cef-gpui`）
+## 2. GPUI OSR 视图：`CefBrowser`（`cef-rs-gpui`）
 
-- **路径**：[`crates/rust-cef-gpui/src/view.rs`](../../crates/rust-cef-gpui/src/view.rs)、[`crates/rust-cef-gpui/src/events.rs#L721-L1080`](../../crates/rust-cef-gpui/src/events.rs#L721-L1080)
+- **路径**：[`adapters/gpui/src/view.rs`](../../adapters/gpui/src/view.rs)、[`adapters/gpui/src/events.rs#L721-L1080`](../../adapters/gpui/src/events.rs#L721-L1080)
 - **CefSharp 对照**：`CefSharp.Wpf.ChromiumWebBrowser`（`D:\System Dir\Downloads\CefSharp\CefSharp.Wpf\ChromiumWebBrowser.cs`）
 
 ```rust
@@ -89,7 +89,7 @@ pub struct ZoomGateStats {
 | `PopupDiagnostics::{generation, visible, bounds, frame_width, frame_height, created_images, released_images, paint_calls, painted_sequence, painted_generation, painted_bounds}` | `u64` / `bool` / `(i32..)` / `u32` | 初始隐藏 | `<select>` 等 HTML 弹出层表面状态 |
 | `ZoomGateStats::{requests, dispatched, coalesced, frame_ack_flushes, timeout_flushes}` | `u64` | 初始 `0` | 缩放请求总数、实发次数、合并次数、帧解锁冲刷次数、120ms 超时冲刷次数 |
 
-- `pub fn cursor_style_for(cursor: BrowserCursor) -> CursorStyle`（[`view.rs:447`](../../crates/rust-cef-gpui/src/view.rs#L447)）：将 CEF 光标类型映射为 GPUI `CursorStyle`。
+- `pub fn cursor_style_for(cursor: BrowserCursor) -> CursorStyle`（[`view.rs:447`](../../adapters/gpui/src/view.rs#L447)）：将 CEF 光标类型映射为 GPUI `CursorStyle`。
 
 ### 2.2 构造函数、消费、缩放与视觉变换方法明细
 
@@ -111,32 +111,32 @@ pub struct ZoomGateStats {
 | `pub fn set_transparent_backdrop(&mut self, transparent: bool)` / `transparent_backdrop() -> bool` | `transparent: bool` | 允许透明网页透过宿主席背底色 |
 | `pub fn hit_test_surface_point(&self, position_dip: (f32, f32)) -> Option<(i32, i32)>` | `position_dip`（窗口 DIP 坐标） | 在当前旋转与缩放适配矩阵下逆变换回网页物理/视口坐标 |
 
-> **关键不变量与差异块（`ZoomGate` 单飞背压门控，[`view.rs:571-696`](../../crates/rust-cef-gpui/src/view.rs#L571-L696)）**：
+> **关键不变量与差异块（`ZoomGate` 单飞背压门控，[`view.rs:571-696`](../../adapters/gpui/src/view.rs#L571-L696)）**：
 > - `ZOOM_IN_FLIGHT_TIMEOUT = 120ms`、`ZOOM_EPSILON = 1e-6`；
 > - 同一时刻至多 1 个 `SetZoomLevel` 命令在途（`zoom_in_flight: Some((sent_seq, sent_at))`）；在途期间的连续滚轮/捏合仅在本地覆盖 `desired_zoom_level`（`coalesced += 1`）并挂起 `remaining + 2ms` 后台定时器；
 > - 仅当 **`consume()` 提交的帧序号 `current_frame_seq > sent_seq`**（`frame_ack_flushes`）或 **超过 `120ms` 超时**（`timeout_flushes`）才解锁并立即冲刷最近一次 `desired_zoom_level`，彻底防止快速连续缩放积压 Blink 文本/排版重排。
 
 ### 2.3 输入、拖放、无障碍、脚本与通用 `impl_view_surface_api!`
 
-- **触控、输入重试、拖放与无障碍**（[`view.rs:1906-2552`](../../crates/rust-cef-gpui/src/view.rs#L1906-L2552)）：`send_touch_event(BrowserTouchEvent)`、`retry_input(window, cx)`、`set_outbound_drag_pump`、`set_on_outbound_drag`、`finish_outbound_drag`、`has_active_drag`、`active_drag_cursor_op`、`has_active_drag_preview`、`set_accessibility_state`、`accessibility_snapshot`。
+- **触控、输入重试、拖放与无障碍**（[`view.rs:1906-2552`](../../adapters/gpui/src/view.rs#L1906-L2552)）：`send_touch_event(BrowserTouchEvent)`、`retry_input(window, cx)`、`set_outbound_drag_pump`、`set_on_outbound_drag`、`finish_outbound_drag`、`has_active_drag`、`active_drag_cursor_op`、`has_active_drag_preview`、`set_accessibility_state`、`accessibility_snapshot`。
 - **脚本与异步查询**（详见 [JS 桥接与异步](js-bridge-and-async.md)）：`execute_javascript`、`evaluate_script`、`post_js_message`、`evaluate_script_async`、`get_source_async`、`get_text_async`、`wait_for_initial_load_async`、`capture_screenshot_bgra`、`capture_screenshot_png`。
 - **状态/专属回调**：`handle`、`cursor`、`native_cursor`、`tooltip`、`status_text`、`favicon_urls`、`fullscreen`、`loading_progress`、`zoom_level`、`zoom_gate_stats`、`audio_muted`、`set_audio_muted`、`is_left_mouse_down`；`set_on_popup`、`set_on_address_changed`、`set_on_take_focus`、`set_on_shortcut`、`set_on_js_message`、`set_on_eval_completed`。
-- **GPUI Trait**：`Focusable`（[`view.rs:4362`](../../crates/rust-cef-gpui/src/view.rs#L4362)）、`EntityInputHandler`（[`view.rs:4368`](../../crates/rust-cef-gpui/src/view.rs#L4368)，Windows 显式拒绝输入法替换区间并返回 `EngineError::UnsupportedInputReplacement`）、`Render`（[`view.rs:4607`](../../crates/rust-cef-gpui/src/view.rs#L4607)，`prepaint` 提交节流 `SetViewport`（sizemove 期间 `180ms` 在途门控）、ScreenOrigin/ClientOffset，在 `paint` 复查 `WindowToken::permits` 绘制 `CpuImage` 或 `WindowsSharedTexture`）、`Drop`（[`view.rs:4342`](../../crates/rust-cef-gpui/src/view.rs#L4342)，不调 CEF）。
-- **通用 Surface 宏方法**（[`impl_view_surface_api!`](../../crates/rust-cef-gpui/src/events.rs#L721-L1080)，**`CefBrowser` 与 `NativeCefBrowser` 共有**，详参 [事件与回调](events-and-callbacks.md)）：
+- **GPUI Trait**：`Focusable`（[`view.rs:4362`](../../adapters/gpui/src/view.rs#L4362)）、`EntityInputHandler`（[`view.rs:4368`](../../adapters/gpui/src/view.rs#L4368)，Windows 显式拒绝输入法替换区间并返回 `EngineError::UnsupportedInputReplacement`）、`Render`（[`view.rs:4607`](../../adapters/gpui/src/view.rs#L4607)，`prepaint` 提交节流 `SetViewport`（sizemove 期间 `180ms` 在途门控）、ScreenOrigin/ClientOffset，在 `paint` 复查 `WindowToken::permits` 绘制 `CpuImage` 或 `WindowsSharedTexture`）、`Drop`（[`view.rs:4342`](../../adapters/gpui/src/view.rs#L4342)，不调 CEF）。
+- **通用 Surface 宏方法**（[`impl_view_surface_api!`](../../adapters/gpui/src/events.rs#L721-L1080)，**`CefBrowser` 与 `NativeCefBrowser` 共有**，详参 [事件与回调](events-and-callbacks.md)）：
   - 导航与只读属性：`is_browser_initialized`、`address`、`title`、`is_loading`、`can_go_back`、`can_go_forward`、`main_http_status`、`last_main_frame_error`、`draggable_regions`、`navigation_snapshot`、`load_url`、`load_url_with_post_data`、`go_back`、`go_forward`、`reload`、`stop_loading`、`resolve_before_unload`；
   - 策略过滤器注入：`set_popup_policy`、`popup_policy`、`set_popup_filter`、`set_navigation_filter`、`set_drag_enter_filter`、`set_focus_filter`、`set_pre_key_filter`、`set_key_event_filter`、`set_protocol_execution_filter`、`set_host_capabilities`、`set_resource_interceptor`；
   - `set_on_*` 全量回调设置器（自动更新 `extended_event_mask`）：`set_on_browser_created`、`set_on_browser_closed`、`set_on_create_failed`、`set_on_close_cancelled`、`set_on_before_unload`、`set_on_got_focus`、`set_on_title_changed`、`set_on_loading_state_changed`、`set_on_load_started`、`set_on_load_finished`、`set_on_load_error`、`set_on_navigation_requested`、`set_on_loading_progress_changed`、`set_on_document_available_in_main_frame`、`set_on_tooltip_changed`、`set_on_status_message`、`set_on_favicon_urls_changed`、`set_on_fullscreen_mode_changed`、`set_on_console_message`、`set_on_cursor_changed`、`set_on_auto_resize`、`set_on_media_access_changed`、`set_on_zoom_level_changed`、`set_on_audio_muted_changed`、`set_on_draggable_regions_changed`、`set_on_frame_created`、`set_on_frame_attached`、`set_on_frame_detached`、`set_on_main_frame_changed`、`set_on_context_created`、`set_on_context_released`、`set_on_focused_node_changed`、`set_on_uncaught_exception`、`set_on_resource_response`、`set_on_resource_load_complete`、`set_on_render_view_ready`、`set_on_renderer_terminated`、`set_on_render_process_responsive_changed`、`set_on_policy_denied`。
 
 ---
 
-## 3. GPUI Win32 原生子窗口视图：`NativeCefBrowser`（`rust-cef-gpui`）
+## 3. GPUI Win32 原生子窗口视图：`NativeCefBrowser`（`cef-rs-gpui`）
 
-- **路径**：[`crates/rust-cef-gpui/src/native_view.rs`](../../crates/rust-cef-gpui/src/native_view.rs)
+- **路径**：[`adapters/gpui/src/native_view.rs`](../../adapters/gpui/src/native_view.rs)
 - **CefSharp 对照**：`CefSharp.Wpf.HwndHost.ChromiumWebBrowser`（`D:\System Dir\Downloads\CefSharp\CefSharp.Wpf\HwndHost\ChromiumWebBrowser.cs:64-85, 870, 1514-1604`）与 `NoCloseLifespanHandler.cs:12-25`
 - **CEF 头文件**：`.cef/156.0.31_windows_x86_64/include/capi/cef_life_span_handler_capi.h:292-308`
 
 ```rust
-// crates/rust-cef-gpui/src/native_view.rs#L1184-L1225
+// adapters/gpui/src/native_view.rs#L1184-L1225
 #[derive(Clone, Debug, PartialEq)]
 pub struct NativeViewDiagnostics {
     pub parent_hwnd: NonZeroUsize,
@@ -177,19 +177,19 @@ pub struct NativeCefBrowser { /* 包装 NativeSlotController、parent_hwnd、hos
 | 通用控制、缩放、静音、JS/Async、`impl_view_surface_api!` | 对称 `CefBrowser` | `capture_screenshot_*` 需创建时配置 `headless_cdp_enabled: true` |
 
 > **关键不变量与差异块（`NativeChildHwnd`）**：
-> 1. **`DoClose -> 1` + `DestroyNativeChildHwnd`**：[`RuntimeLifeSpanHandler::do_close`](../../crates/rust-cef-runtime/src/client.rs#L1892-L1906) 在 `NativeChildHwnd` 下向 CEF UI 线程投递 `TaskPayload::DestroyNativeChildHwnd` 并返回 **`1`**（`destroy_native_child_hwnd` 检验 `IsWindow` 与 `GetParent(hwnd) == expected_parent` 后调 `DestroyWindow`），防止 CEF 向 GPUI 顶层父 `HWND` 发送 `WM_CLOSE`（对照 `NoCloseLifespanHandler.cs:16`）。`Offscreen` 返回 `0`。
-> 2. **`WS_EX_NOACTIVATE` 防抢焦**：[!activate_on_creation](../../crates/rust-cef-runtime/src/native_hwnd.rs#L205-L237) 创建期附带 `WS_EX_NOACTIVATE`，在 `on_after_created` 后立即剥离以恢复正常点击激活（对照 `CefSharp.Wpf\HwndHost\ChromiumWebBrowser.cs:64-85, 994-1003`）。
+> 1. **`DoClose -> 1` + `DestroyNativeChildHwnd`**：[`RuntimeLifeSpanHandler::do_close`](../../crates/cef-rs-runtime/src/client.rs#L1892-L1906) 在 `NativeChildHwnd` 下向 CEF UI 线程投递 `TaskPayload::DestroyNativeChildHwnd` 并返回 **`1`**（`destroy_native_child_hwnd` 检验 `IsWindow` 与 `GetParent(hwnd) == expected_parent` 后调 `DestroyWindow`），防止 CEF 向 GPUI 顶层父 `HWND` 发送 `WM_CLOSE`（对照 `NoCloseLifespanHandler.cs:16`）。`Offscreen` 返回 `0`。
+> 2. **`WS_EX_NOACTIVATE` 防抢焦**：[!activate_on_creation](../../crates/cef-rs-runtime/src/native_hwnd.rs#L205-L237) 创建期附带 `WS_EX_NOACTIVATE`，在 `on_after_created` 后立即剥离以恢复正常点击激活（对照 `CefSharp.Wpf\HwndHost\ChromiumWebBrowser.cs:64-85, 994-1003`）。
 > 3. **`Integrated` 混用模式 DevTools 关闭限制**：在 `ThreadMode::Integrated` 下同一 `Runtime` 同时运行 `Offscreen` 与 `NativeChildHwnd` 时，为 `NativeChildHwnd` 打开并关闭 `RuntimeStyle::CHROME` DevTools 会使既有 `Offscreen` 停止收到 `on_paint`（仅 `Reload` 恢复；`ThreadMode::Threaded` 不受影响）。
 
 ---
 
-## 4. 多视图调度器：`UiComposition`（`rust-cef-gpui`）
+## 4. 多视图调度器：`UiComposition`（`cef-rs-gpui`）
 
-- **路径**：[`crates/rust-cef-gpui/src/composition.rs`](../../crates/rust-cef-gpui/src/composition.rs)
+- **路径**：[`adapters/gpui/src/composition.rs`](../../adapters/gpui/src/composition.rs)
 - **线程亲和性**：GPUI 主线程（`!Send`，`NonZeroUsize` 定容路由表）
 
 ```rust
-// crates/rust-cef-gpui/src/composition.rs#L44-L206
+// adapters/gpui/src/composition.rs#L44-L206
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum CompositionError {
     Capacity { capacity: usize },
@@ -237,11 +237,11 @@ pub struct UiComposition { /* capacity: NonZeroUsize, routes: Vec<Route> */ }
 
 ---
 
-## 5. UI 无关集成管线（`rust-cef-ui`）
+## 5. UI 无关集成管线（`cef-rs-ui`）
 
-[`rust-cef-ui`](../../crates/rust-cef-ui/src/lib.rs) 零 GPUI 依赖，可独立用于 `winit`/`wgpu`/`egui`/`iced` 等桌面渲染器。
+[`cef-rs-ui`](../../crates/cef-rs-ui/src/lib.rs) 零 GPUI 依赖，可独立用于 `winit`/`wgpu`/`egui`/`iced` 等桌面渲染器。
 
-### 5.1 `UiWakeSender` / `UiWakeReceiver`（[`dispatcher.rs`](../../crates/rust-cef-ui/src/dispatcher.rs)）
+### 5.1 `UiWakeSender` / `UiWakeReceiver`（[`dispatcher.rs`](../../crates/cef-rs-ui/src/dispatcher.rs)）
 
 | 符号 / 方法 | 签名 / 语义 |
 | --- | --- |
@@ -249,12 +249,12 @@ pub struct UiComposition { /* capacity: NonZeroUsize, routes: Vec<Route> */ }
 | `UiWakeSender` | 实现 `UiDispatcher`（`Send + Sync`）；`wake()` 使用 `try_send(())`，满通道即合并成功（绝不阻塞 CEF） |
 | `UiWakeReceiver` | `pending() -> usize`、`async fn recv(&self) -> bool`、`try_recv() -> bool`、`is_closed() -> bool`、`close()`、`receiver()` |
 
-### 5.2 `WindowToken`、`PaintStamp`、`BindingError`（[`binding.rs`](../../crates/rust-cef-ui/src/binding.rs)）
+### 5.2 `WindowToken`、`PaintStamp`、`BindingError`（[`binding.rs`](../../crates/cef-rs-ui/src/binding.rs)）
 
 - `WindowToken` 基于 `Rc<Cell<BindingState>>`（`!Send + !Sync`），版本序号从 `1` 起步永不回绕（`advance()` 溢出返回 `Err(BindingError::Exhausted)` 并永久退休）。
 - **核心方法**：`new(WindowBinding)`、`binding() -> WindowBinding`、`is_live() -> bool`、`matches_window(u64) -> bool`、`stamp() -> Option<PaintStamp>`、`permits(stamp, actual_window) -> bool`、`is_obsolete(stamp, actual_window) -> bool`、`advance()`、`retire() -> bool`。
 
-### 5.3 `SurfacePipeline` 与 `SurfaceTarget`（[`surface.rs`](../../crates/rust-cef-ui/src/surface.rs)）
+### 5.3 `SurfacePipeline` 与 `SurfaceTarget`（[`surface.rs`](../../crates/cef-rs-ui/src/surface.rs)）
 
 ```rust
 pub trait SurfaceTarget {
@@ -287,7 +287,7 @@ pub enum SurfacePipelineError<E> { Retired, Target(E) }
 | `pub fn retire(&mut self) -> bool` | 无 | 丢弃保留帧与弹出状态并永久退休 `WindowToken` |
 | 访问器 | 无 | `browser_id()`、`handle()`、`token()`、`input()` / `input_mut()`、`file_drag()` / `file_drag_mut()`、`view_generation()`、`view_sequence()`、`popup_visible()`、`popup_bounds()` |
 
-### 5.4 `NativeSlotController`（[`native_slot.rs`](../../crates/rust-cef-ui/src/native_slot.rs)）
+### 5.4 `NativeSlotController`（[`native_slot.rs`](../../crates/cef-rs-ui/src/native_slot.rs)）
 
 | 符号 / 方法 | 签名 / 语义 |
 | --- | --- |
@@ -299,9 +299,9 @@ pub enum SurfacePipelineError<E> { Retired, Target(E) }
 
 ---
 
-## 6. 核心帧邮件箱、4 槽 D3D11 纹理池、256 MiB 预算与缩放恢复（`rust-cef-core` / `rust-cef-runtime`）
+## 6. 核心帧邮件箱、4 槽 D3D11 纹理池、256 MiB 预算与缩放恢复（`cef-rs-core` / `cef-rs-runtime`）
 
-### 6.1 `FrameMailbox` 与 `FrameSource`（[`mailbox.rs`](../../crates/rust-cef-core/src/mailbox.rs)、[`ports.rs:1005`](../../crates/rust-cef-core/src/ports.rs#L1005)）
+### 6.1 `FrameMailbox` 与 `FrameSource`（[`mailbox.rs`](../../crates/cef-rs-core/src/mailbox.rs)、[`ports.rs:1005`](../../crates/cef-rs-core/src/ports.rs#L1005)）
 
 ```rust
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -335,11 +335,11 @@ pub struct FrameUpdate {
 
 ### 6.2 4 槽 D3D11 共享纹理池（`SHARED_TEXTURE_SLOT_COUNT = 4`）
 
-- **路径**：[`crates/rust-cef-core/src/ports.rs#L698-L967`](../../crates/rust-cef-core/src/ports.rs#L698-L967)、[`crates/rust-cef-runtime/src/capture/d3d11.rs#L500-L620`](../../crates/rust-cef-runtime/src/capture/d3d11.rs#L500-L620)、[`crates/rust-cef-runtime/src/capture/mod.rs#L68-L88`](../../crates/rust-cef-runtime/src/capture/mod.rs#L68-L88)
+- **路径**：[`crates/cef-rs-core/src/ports.rs#L698-L967`](../../crates/cef-rs-core/src/ports.rs#L698-L967)、[`crates/cef-rs-runtime/src/capture/d3d11.rs#L500-L620`](../../crates/cef-rs-runtime/src/capture/d3d11.rs#L500-L620)、[`crates/cef-rs-runtime/src/capture/mod.rs#L68-L88`](../../crates/cef-rs-runtime/src/capture/mod.rs#L68-L88)
 - **常量**：`pub const SHARED_TEXTURE_SLOT_COUNT: usize = 4;`；`TextureFormat::Bgra8888` 对应 `DXGI_FORMAT_B8G8R8A8_UNORM (87)`。
 
 ```rust
-// crates/rust-cef-core/src/ports.rs#L897-L923
+// crates/cef-rs-core/src/ports.rs#L897-L923
 #[derive(Clone, Debug)]
 pub struct GpuSharedTextureFrame {
     pub pool_id: u64,
@@ -359,13 +359,13 @@ pub struct GpuSharedTextureFrame {
 ```
 
 **4 槽无踩踏复用协议**：
-1. [`SharedTextureSlotTracker`](../../crates/rust-cef-core/src/ports.rs#L719-L880) 维护 `latest_ready`、`presenting`、`next_write_cursor` 与每槽 `consumer_refs: [AtomicU32; 4]`；`acquire_write_slot()` 仅选择**非 `latest_ready`、非 `presenting` 且 `consumer_refs == 0`** 的空闲槽；若全忙先尝试 `try_reclaim_unconsumed_gpu_slot`，否则返 `CaptureFailureKind::Busy`（`EngineError::is_recoverable_capture()` 触发安全退避）。
-2. [`D3d11Capture`](../../crates/rust-cef-runtime/src/capture/d3d11.rs#L500-L620) 在 `on_accelerated_paint` 中校验 `DXGI_FORMAT_B8G8R8A8_UNORM` / 单采样无 Mip，按可见尺寸复用共享纹理槽，获取 `KeyedMutexGuard`（key `0`, 超时 `100ms`），执行 `CopyResource` / `CopySubresourceRegion`（无 KeyedMutex 时显式 `Flush()`），并校验 `GetDeviceRemovedReason()`。
-3. [`CaptureDiagnostics`](../../crates/rust-cef-runtime/src/capture/mod.rs#L68-L88) 记录 `owner_thread`、`retirement_thread`、`requested_backend` / `observed_backend`、`software_captures` / `d3d11_captures`、`opens` / `copies` / `maps` / `unmaps`、`staging_bytes` / `staging_peak`、`live_imports`、`native_resources_live`、`retired` / `abandoned`。
+1. [`SharedTextureSlotTracker`](../../crates/cef-rs-core/src/ports.rs#L719-L880) 维护 `latest_ready`、`presenting`、`next_write_cursor` 与每槽 `consumer_refs: [AtomicU32; 4]`；`acquire_write_slot()` 仅选择**非 `latest_ready`、非 `presenting` 且 `consumer_refs == 0`** 的空闲槽；若全忙先尝试 `try_reclaim_unconsumed_gpu_slot`，否则返 `CaptureFailureKind::Busy`（`EngineError::is_recoverable_capture()` 触发安全退避）。
+2. [`D3d11Capture`](../../crates/cef-rs-runtime/src/capture/d3d11.rs#L500-L620) 在 `on_accelerated_paint` 中校验 `DXGI_FORMAT_B8G8R8A8_UNORM` / 单采样无 Mip，按可见尺寸复用共享纹理槽，获取 `KeyedMutexGuard`（key `0`, 超时 `100ms`），执行 `CopyResource` / `CopySubresourceRegion`（无 KeyedMutex 时显式 `Flush()`），并校验 `GetDeviceRemovedReason()`。
+3. [`CaptureDiagnostics`](../../crates/cef-rs-runtime/src/capture/mod.rs#L68-L88) 记录 `owner_thread`、`retirement_thread`、`requested_backend` / `observed_backend`、`software_captures` / `d3d11_captures`、`opens` / `copies` / `maps` / `unmaps`、`staging_bytes` / `staging_peak`、`live_imports`、`native_resources_live`、`retired` / `abandoned`。
 
 ### 6.3 `256 MiB` CPU 像素预算（`frame_budget` / `frame_store` / `frame_layout`）
 
-- **路径**：[`crates/rust-cef-core/src/frame_budget.rs`](../../crates/rust-cef-core/src/frame_budget.rs)、[`crates/rust-cef-core/src/frame_store.rs`](../../crates/rust-cef-core/src/frame_store.rs)、[`crates/rust-cef-core/src/frame_layout.rs`](../../crates/rust-cef-core/src/frame_layout.rs)
+- **路径**：[`crates/cef-rs-core/src/frame_budget.rs`](../../crates/cef-rs-core/src/frame_budget.rs)、[`crates/cef-rs-core/src/frame_store.rs`](../../crates/cef-rs-core/src/frame_store.rs)、[`crates/cef-rs-core/src/frame_layout.rs`](../../crates/cef-rs-core/src/frame_layout.rs)
 - **默认上限**：`pub const DEFAULT_CPU_FRAME_BUDGET: usize = 256 * 1024 * 1024;`（`256 MiB`）
 
 | 结构 / 常量 / 函数 | 核心字段 / 契约说明 |
@@ -377,7 +377,7 @@ pub struct GpuSharedTextureFrame {
 
 ### 6.4 缩放帧丢失恢复：`ResizeRecovery` 与 `FrameRecoveryDiagnostics`
 
-- **路径**：[`crates/rust-cef-core/src/resize_recovery.rs`](../../crates/rust-cef-core/src/resize_recovery.rs)、[`crates/rust-cef-runtime/src/resize.rs#L37-L81`](../../crates/rust-cef-runtime/src/resize.rs#L37-L81)
+- **路径**：[`crates/cef-rs-core/src/resize_recovery.rs`](../../crates/cef-rs-core/src/resize_recovery.rs)、[`crates/cef-rs-runtime/src/resize.rs#L37-L81`](../../crates/cef-rs-runtime/src/resize.rs#L37-L81)
 - **核心参数与方法**：每目标至多 `8` 次补帧请求，间隔至少 **`100ms`**，自动忽略 `width <= 1 || height <= 1` 退化目标，隐藏/取消（`cancel()`）保留冷却时间戳防止高频切显重置节流。提供 `ResizeRecovery::{resized, frame_received, take_request, remaining, expected, cancel, cooldown_elapsed}`、`ResizeTick` 与 `FrameRecoveryDiagnostics`。
 
 ---
@@ -389,7 +389,7 @@ pub struct GpuSharedTextureFrame {
 ```rust,no_run
 use std::num::NonZeroUsize;
 use gpui::{App, Entity, Window};
-use rust_cef_gpui::{
+use cef_rs_gpui::{
     BrowserAttachment, CefBrowser, UiComposition, ViewError,
     dispatcher::UiWakeReceiver,
     ports::EngineError,
@@ -430,12 +430,12 @@ fn mount_osr_browser(
 
 ```rust,no_run
 use gpui::{App, Entity, Window};
-use rust_cef_core::contracts::{
+use cef_rs_core::contracts::{
     BrowserConfig, BrowserOptions, BrowserSurfaceMode, NativeChildHwndConfig, PixelRect,
     RenderPreference, Viewport,
 };
-use rust_cef_gpui::{NativeCefBrowser, ViewError, window_hwnd};
-use rust_cef_runtime::runtime::Runtime;
+use cef_rs_gpui::{NativeCefBrowser, ViewError, window_hwnd};
+use cef_rs_runtime::runtime::Runtime;
 
 fn mount_native_child_browser(
     runtime: &mut Runtime,
@@ -470,17 +470,17 @@ fn mount_native_child_browser(
 }
 ```
 
-### 7.3 框架无关 `SurfacePipeline`（`rust-cef-ui`）
+### 7.3 框架无关 `SurfacePipeline`（`cef-rs-ui`）
 
 ```rust,no_run
 use std::sync::Arc;
-use rust_cef_core::{
+use cef_rs_core::{
     contracts::Viewport,
     mailbox::SurfaceBounds,
     ports::OwnedFrame,
 };
-use rust_cef_runtime::attachment::BrowserAttachment;
-use rust_cef_ui::{SurfacePipeline, SurfacePipelineError, SurfaceTarget};
+use cef_rs_runtime::attachment::BrowserAttachment;
+use cef_rs_ui::{SurfacePipeline, SurfacePipelineError, SurfaceTarget};
 
 struct CustomGpuTarget;
 impl SurfaceTarget for CustomGpuTarget {

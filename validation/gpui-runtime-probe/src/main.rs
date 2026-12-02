@@ -50,11 +50,7 @@ mod windows {
         time::{Duration, Instant},
     };
 
-    use gpui::{
-        App, AppContext as _, AsyncApp, Bounds, Context, Entity, Render, SharedString, Window,
-        WindowBounds, WindowOptions, div, prelude::*, px, rgb, size,
-    };
-    use rust_cef_gpui::{
+    use cef_rs_gpui::{
         contracts::{
             BrowserConfig, ProfileStorage, RenderPreference, RuntimeConfig, RuntimeFiles,
             ThreadMode, TrustedContentPolicy, Viewport,
@@ -66,10 +62,14 @@ mod windows {
             UiDispatcher,
         },
     };
-    use rust_cef_runtime::runtime::{
+    use cef_rs_runtime::runtime::{
         Runtime, RuntimeDiagnostics, RuntimeServices, ShutdownStatus, StartError,
     };
-    use rust_cef_runtime::test_support::{ProbeOptions, ProbeReport, ProbeScenario};
+    use cef_rs_runtime::test_support::{ProbeOptions, ProbeReport, ProbeScenario};
+    use gpui::{
+        App, AppContext as _, AsyncApp, Bounds, Context, Entity, Render, SharedString, Window,
+        WindowBounds, WindowOptions, div, prelude::*, px, rgb, size,
+    };
     use serde::Serialize;
 
     const FIXTURE_URL: &str = "data:text/html,%3Cbody%20style%3D%22margin%3A0%3Bbackground%3Argb(26%2C76%2C126)%22%3E%3C%2Fbody%3E";
@@ -756,7 +756,7 @@ mod windows {
         }
 
         if let Some(gate) = observer_gate {
-            rust_cef_runtime::test_support::publish_observer_ready(gate, std::process::id())
+            cef_rs_runtime::test_support::publish_observer_ready(gate, std::process::id())
                 .map_err(|error| format!("observer ready: {error}"))?;
             let gate_deadline = Instant::now() + OBSERVER_TIMEOUT;
             while !gate.is_file() {

@@ -1,0 +1,85 @@
+[package]
+name = "cef-rs-gpui-examples"
+version = "0.2.0"
+edition = "2024"
+license = "MIT"
+publish = false
+description = "GPUI desktop browser examples and demos for cef-rs-gpui"
+default-run = "gpui-cef-component-demo"
+
+[features]
+default = ["component-demo"]
+component-demo = ["dep:cef-rs-gpui"]
+# Keep the original self-test binary and its dependencies explicitly selectable.
+legacy-demo = ["dep:cef", "dep:gpui-component", "dep:image", "dep:raw-window-handle", "dep:smallvec", "dep:windows-core", "dep:windows"]
+
+[[bin]]
+name = "gpui-cef-component-demo"
+path = "src/bin/component-demo.rs"
+required-features = ["component-demo"]
+
+[[bin]]
+name = "gpui-cef-example"
+path = "src/bin/cef-example.rs"
+required-features = ["component-demo"]
+
+[[bin]]
+name = "gpui-cef-poc"
+path = "src/main.rs"
+required-features = ["legacy-demo"]
+
+[[example]]
+name = "bing_cn"
+path = "examples/bing_cn.rs"
+required-features = ["component-demo"]
+
+# Shared logic remains std-only; the desktop demo targets Windows x64 MSVC.
+[dependencies]
+cef-rs-core.workspace = true
+
+[target.'cfg(target_os = "windows")'.dependencies]
+# The migration demo uses the existing public façade, without validation hooks.
+cef-rs-gpui = { path = "../../adapters/gpui", optional = true }
+# gpui-pre is the pre-release line; gpui-component 0.9.1 pins this exact
+# version, so the two move together or not at all.
+gpui = { version = "=0.3.12", package = "gpui-pre", default-features = false, features = ["windows-manifest"] }
+# gpui-pre split the platform layer out; `Application::new()` no longer exists and
+# this crate supplies `application()` instead.
+gpui_platform = { version = "=0.3.12", package = "gpui-pre-platform" }
+# Styled component set (buttons, menus, inputs) from the GPUI Kit project. It
+# pins the same gpui-pre version, so the two must move together.
+gpui-component = { version = "=0.9.1", default-features = false, optional = true }
+image = { version = "0.25", default-features = false, optional = true }
+# gpui's `Window` implements `HasWindowHandle` from this crate; the raw HWND is
+# needed for the two Win32 calls gpui does not wrap (IME candidate placement).
+raw-window-handle = { version = "0.6", optional = true }
+smallvec = { version = "1.15", optional = true }
+cef = { workspace = true, optional = true }
+# Only for the OLE drag-and-drop loop: `StartDragging` from a page drag has to
+# hand an IDataObject to DoDragDrop, which GPUI's own API does not expose.
+# `#[implement]` expands to code that names `windows_core` directly.
+windows-core = { version = "0.61", optional = true }
+windows = { version = "0.61", optional = true, features = [
+    "Win32_Foundation",
+    "Win32_System_Com",
+    "Win32_System_DataExchange",
+    "Win32_System_Memory",
+    "Win32_System_Ole",
+    "Win32_System_SystemServices",
+    "Win32_UI_Shell",
+    # IME candidate-window placement: gpui only positions it once, on
+    # WM_IME_STARTCOMPOSITION, which is before CEF reports the caret rectangle.
+    "Win32_UI_Input_Ime",
+    # CreateCaret/SetCaretPos: Chinese IMEs position their candidate window from
+    # the system caret, ignoring ImmSetCandidateWindow unless TSF is enabled.
+    "Win32_UI_WindowsAndMessaging",
+    "Win32_Graphics_Direct3D",
+    "Win32_Graphics_Direct3D11",
+    "Win32_Graphics_Dxgi",
+    "Win32_Graphics_Dxgi_Common",
+    # `STGMEDIUM` / `IDataObject` are gated behind these two in windows 0.6x.
+    # The old gpui 0.2.2 tree happened to enable them transitively; gpui-pre's
+    # does not, so they have to be requested explicitly.
+    "Win32_Graphics_Gdi",
+    "Win32_System_Com_StructuredStorage",
+] }

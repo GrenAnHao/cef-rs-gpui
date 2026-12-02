@@ -31,7 +31,7 @@ if ($name -ieq 'gpui-cef-component-demo.exe') {
         throw 'Packaged demo differs from the current Cargo executable; rebuild and repackage'
     }
     $Executable = (Resolve-Path -LiteralPath $staged).Path
-} elseif ($name -match '^(?:gpui[-_]cef[-_]poc(?:-[0-9a-f]+)?|gpui[-_]cef[-_]component[-_]demo-[0-9a-f]+|rust[-_]cef[-_]runtime(?:-[0-9a-f]+)?|rust[-_]cef[-_]gpui(?:-[0-9a-f]+)?|(?:deployment|lifecycle|packaging|probe|process_timeout|profile_paths|profile_registry|subprocess|deployment_distribution)-[0-9a-f]+)\.exe$') {
+} elseif ($name -match '^(?:gpui[-_]cef[-_]poc(?:-[0-9a-f]+)?|gpui[-_]cef[-_]component[-_]demo-[0-9a-f]+|gpui[-_]cef[-_]example-[0-9a-f]+|cef[-_]rs[-_]gpui[-_]examples(?:-[0-9a-f]+)?|cef[-_]rs[-_]runtime(?:-[0-9a-f]+)?|cef[-_]rs[-_]component(?:-[0-9a-f]+)?|cef[-_]rs[-_]gpui(?:-[0-9a-f]+)?|(?:deployment|lifecycle|packaging|probe|process_timeout|profile_paths|profile_registry|subprocess|deployment_distribution)-[0-9a-f]+)\.exe$') {
     # Legacy host and CEF-linked Cargo test/binary runners keep local loader staging.
     # In particular the upstream export-cef-dir stays independent of CEF.
     $cef = Resolve-CefPath ""

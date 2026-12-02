@@ -2,12 +2,12 @@
 
 > **模块归属与基线元数据**
 > - **所属 Crate / 模块**：
->   - 公共视图与回调层：`rust-cef-gpui`（[`crates/rust-cef-gpui/src/events.rs`](../../crates/rust-cef-gpui/src/events.rs)、[`view.rs`](../../crates/rust-cef-gpui/src/view.rs)、[`native_view.rs`](../../crates/rust-cef-gpui/src/native_view.rs)、[`lib.rs`](../../crates/rust-cef-gpui/src/lib.rs)）
->   - 契约与端口层：`rust-cef-core`（[`crates/rust-cef-core/src/ports.rs`](../../crates/rust-cef-core/src/ports.rs)、[`contracts.rs`](../../crates/rust-cef-core/src/contracts.rs)、[`host_capabilities.rs`](../../crates/rust-cef-core/src/host_capabilities.rs)）
->   - 原生宿主与 IPC 桥接层：`rust-cef-runtime`（[`crates/rust-cef-runtime/src/client.rs`](../../crates/rust-cef-runtime/src/client.rs)、[`client_handlers.rs`](../../crates/rust-cef-runtime/src/client_handlers.rs)、[`policy_handlers.rs`](../../crates/rust-cef-runtime/src/policy_handlers.rs)、[`resource_policy.rs`](../../crates/rust-cef-runtime/src/resource_policy.rs)、[`before_unload.rs`](../../crates/rust-cef-runtime/src/before_unload.rs)、[`registry.rs`](../../crates/rust-cef-runtime/src/registry.rs)）
+>   - 公共视图与回调层：`cef-rs-gpui`（[`adapters/gpui/src/events.rs`](../../adapters/gpui/src/events.rs)、[`view.rs`](../../adapters/gpui/src/view.rs)、[`native_view.rs`](../../adapters/gpui/src/native_view.rs)、[`lib.rs`](../../adapters/gpui/src/lib.rs)）
+>   - 契约与端口层：`cef-rs-core`（[`crates/cef-rs-core/src/ports.rs`](../../crates/cef-rs-core/src/ports.rs)、[`contracts.rs`](../../crates/cef-rs-core/src/contracts.rs)、[`host_capabilities.rs`](../../crates/cef-rs-core/src/host_capabilities.rs)）
+>   - 原生宿主与 IPC 桥接层：`cef-rs-runtime`（[`crates/cef-rs-runtime/src/client.rs`](../../crates/cef-rs-runtime/src/client.rs)、[`client_handlers.rs`](../../crates/cef-rs-runtime/src/client_handlers.rs)、[`policy_handlers.rs`](../../crates/cef-rs-runtime/src/policy_handlers.rs)、[`resource_policy.rs`](../../crates/cef-rs-runtime/src/resource_policy.rs)、[`before_unload.rs`](../../crates/cef-rs-runtime/src/before_unload.rs)、[`registry.rs`](../../crates/cef-rs-runtime/src/registry.rs)）
 > - **进程归属**：事件生产横跨 **Browser 主进程**（CEF Handler 回调）与 **Renderer 子进程**（`V8Context` / 聚焦 DOM 节点 / 未捕获 JS 异常经 CEF IPC 发往 Browser 主进程）；回调消费完全发生在宿主 **Browser 主进程**。
 > - **线程亲和性**：
->   - `set_on_*` 回调（`ViewEventCallback<V, T>` 及 `CefBrowser` / `NativeCefBrowser` 专属回调）：在 GPUI 视图所属的 **Window 前台线程**，经 [`CefBrowser::consume`](../../crates/rust-cef-gpui/src/view.rs#L1272-L1310) / [`NativeCefBrowser::consume`](../../crates/rust-cef-gpui/src/native_view.rs#L1418-L1443) 同步派发（可安全读写 `&mut V`、`&mut Window` 与 `&mut Context<V>`）。
+>   - `set_on_*` 回调（`ViewEventCallback<V, T>` 及 `CefBrowser` / `NativeCefBrowser` 专属回调）：在 GPUI 视图所属的 **Window 前台线程**，经 [`CefBrowser::consume`](../../adapters/gpui/src/view.rs#L1272-L1310) / [`NativeCefBrowser::consume`](../../adapters/gpui/src/native_view.rs#L1418-L1443) 同步派发（可安全读写 `&mut V`、`&mut Window` 与 `&mut Context<V>`）。
 >   - 同步策略过滤器（`set_*_filter`）：必须在 `Send + Sync` 下同步就地裁决，直接运行在 CEF 原生回调线程——大多数位于 **CEF UI 线程（`TID_UI`）**，而 **`set_protocol_execution_filter` 运行在 CEF IO 线程（`TID_IO`）**。
 > - **CefSharp `156.0.15` 对照（`D:\System Dir\Downloads\CefSharp`，rev `41919703`）**：
 >   - `CefSharp/IWebBrowser.cs:14-183`、`CefSharp/IChromiumWebBrowserBase.cs:15-188`、`CefSharp.Wpf/ChromiumWebBrowser.cs:1472`
@@ -37,14 +37,14 @@ CEF TID_UI / TID_IO / Renderer IPC
 
 | 通道 / 方法 | Rust 定义位置 | 队列上限 | 溢出淘汰语义 | 消费阶段（`consume()`） |
 | --- | --- | --- | --- | --- |
-| [`BrowserHandle::take_ux_events`](../../crates/rust-cef-core/src/ports.rs#L1416-L1418) | `registry.rs:4108-4117` | `MAX_UX_EVENTS = 64`（`registry.rs:49`） | FIFO `pop_front()` 丢弃最旧 UX 事件 | `sync_ux()`（最先执行） |
-| [`BrowserHandle::take_js_events`](../../crates/rust-cef-core/src/ports.rs#L1420-L1422) | `registry.rs:4137-4148` | `eval_events`: `128`（`registry.rs:1824`）；`js_messages`: `MAX_JS_MESSAGE_QUEUE_PER_BROWSER = 64`（`js_bridge.rs:13`） | `eval_events` 挤出最旧完成记录；`js_messages` 满时**拒收新消息**并累加 `js_messages_dropped`（`registry.rs:4245-4251`） | `sync_js()`（第二执行） |
-| [`BrowserHandle::take_view_events`](../../crates/rust-cef-core/src/ports.rs#L1424-L1426) | `registry.rs:4119-4135` | `MAX_VIEW_EVENTS = 256`（`registry.rs:50`） | **保终态淘汰**：优先移除队列中最早的**非** `Created`/`Closed`/`CreateFailed` 事件；`Created` 仅缓冲一次；终态事件排干后移除缓冲区（`registry.rs:7881-7929`） | `sync_view_events()`（第三执行） |
-| [`BrowserEventSink::publish`](../../crates/rust-cef-core/src/ports.rs#L983-L985) | `registry.rs:7930-7938` | 由宿主 `BrowserEventSink` 实现决定 | 与视图附加无关；每条事件赋予单调 `sequence` 并唤醒 `UiDispatcher::wake()` | 宿主后台事件泵直接观察 |
+| [`BrowserHandle::take_ux_events`](../../crates/cef-rs-core/src/ports.rs#L1416-L1418) | `registry.rs:4108-4117` | `MAX_UX_EVENTS = 64`（`registry.rs:49`） | FIFO `pop_front()` 丢弃最旧 UX 事件 | `sync_ux()`（最先执行） |
+| [`BrowserHandle::take_js_events`](../../crates/cef-rs-core/src/ports.rs#L1420-L1422) | `registry.rs:4137-4148` | `eval_events`: `128`（`registry.rs:1824`）；`js_messages`: `MAX_JS_MESSAGE_QUEUE_PER_BROWSER = 64`（`js_bridge.rs:13`） | `eval_events` 挤出最旧完成记录；`js_messages` 满时**拒收新消息**并累加 `js_messages_dropped`（`registry.rs:4245-4251`） | `sync_js()`（第二执行） |
+| [`BrowserHandle::take_view_events`](../../crates/cef-rs-core/src/ports.rs#L1424-L1426) | `registry.rs:4119-4135` | `MAX_VIEW_EVENTS = 256`（`registry.rs:50`） | **保终态淘汰**：优先移除队列中最早的**非** `Created`/`Closed`/`CreateFailed` 事件；`Created` 仅缓冲一次；终态事件排干后移除缓冲区（`registry.rs:7881-7929`） | `sync_view_events()`（第三执行） |
+| [`BrowserEventSink::publish`](../../crates/cef-rs-core/src/ports.rs#L983-L985) | `registry.rs:7930-7938` | 由宿主 `BrowserEventSink` 实现决定 | 与视图附加无关；每条事件赋予单调 `sequence` 并唤醒 `UiDispatcher::wake()` | 宿主后台事件泵直接观察 |
 
 ### 1.2 `BrowserEvent` 到拉取通道的路由归属
 
-依据 `is_ux_event`（[`registry.rs:477-498`](../../crates/rust-cef-runtime/src/registry.rs#L477-L498)）与 `should_buffer_view_event`（[`registry.rs:500-514`](../../crates/rust-cef-runtime/src/registry.rs#L500-L514)），同一事件可能同时写入 UX 队列、View 队列与全局 `BrowserEventSink`，具体分流如下：
+依据 `is_ux_event`（[`registry.rs:477-498`](../../crates/cef-rs-runtime/src/registry.rs#L477-L498)）与 `should_buffer_view_event`（[`registry.rs:500-514`](../../crates/cef-rs-runtime/src/registry.rs#L500-L514)），同一事件可能同时写入 UX 队列、View 队列与全局 `BrowserEventSink`，具体分流如下：
 
 | 事件分类 | `BrowserEvent` 变体 | `ux_events` | `js_events` | `view_events` | 全局 `BrowserEventSink` |
 | --- | --- | :---: | :---: | :---: | :---: |
@@ -55,7 +55,7 @@ CEF TID_UI / TID_IO / Renderer IPC
 | **仅全局流** | `CaptureFailed` | ❌ | ❌ | ❌ | ✅ |
 
 > **关键不变量**：
-> - 在 `CefBrowser::consume`（[`view.rs:1279-1282`](../../crates/rust-cef-gpui/src/view.rs#L1279-L1282)）与 `NativeCefBrowser::consume`（[`native_view.rs:1438-1440`](../../crates/rust-cef-gpui/src/native_view.rs#L1438-L1440)）中，每次唤醒都会先执行 `sync_ux`、再执行 `sync_js`、最后执行 `sync_view_events`。因此 `on_eval_completed` 触发前，`AsyncOpLedger` 已经先收到同一 `EvalCompleted` 结果（`view.rs:2519`）。
+> - 在 `CefBrowser::consume`（[`view.rs:1279-1282`](../../adapters/gpui/src/view.rs#L1279-L1282)）与 `NativeCefBrowser::consume`（[`native_view.rs:1438-1440`](../../adapters/gpui/src/native_view.rs#L1438-L1440)）中，每次唤醒都会先执行 `sync_ux`、再执行 `sync_js`、最后执行 `sync_view_events`。因此 `on_eval_completed` 触发前，`AsyncOpLedger` 已经先收到同一 `EvalCompleted` 结果（`view.rs:2519`）。
 > - `BeforeUnloadRequested` 与 `NavigationRequested` / `LoadStarted` / `LoadFinished` 均经由 `view_events` 到达，且 `view_events` 缓冲器与全局 `BrowserEventSink` 共存，保证视图未附加前或高频事件突发期间，关键生命周期 `Created` / `Closed` / `CreateFailed` 不会被挤出丢弃。
 
 ---
@@ -64,7 +64,7 @@ CEF TID_UI / TID_IO / Renderer IPC
 
 ### 2.1 `ViewEventCallback<V, T>` 与 `BeforeUnloadRequestId`
 
-- **Rust 定义**（[`crates/rust-cef-gpui/src/events.rs:20-21`](../../crates/rust-cef-gpui/src/events.rs#L20-L21)）：
+- **Rust 定义**（[`adapters/gpui/src/events.rs:20-21`](../../adapters/gpui/src/events.rs#L20-L21)）：
 ```rust
 pub type BeforeUnloadRequestId = RequestId;
 pub type ViewEventCallback<V, T> = Box<dyn FnMut(T, &mut V, &mut Window, &mut Context<V>)>;
@@ -73,25 +73,25 @@ pub type ViewEventCallback<V, T> = Box<dyn FnMut(T, &mut V, &mut Window, &mut Co
 
 ### 2.2 可重入 Epoch 保护机制（`CallbackSlot<V, T>`）
 
-- **源码定位**：[`crates/rust-cef-gpui/src/events.rs:109-144`](../../crates/rust-cef-gpui/src/events.rs#L109-L144) 与 `invoke_slot`（`events.rs:320-338`）。
+- **源码定位**：[`adapters/gpui/src/events.rs:109-144`](../../adapters/gpui/src/events.rs#L109-L144) 与 `invoke_slot`（`events.rs:320-338`）。
 - **工作原理**：
   1. `CallbackSlot<V, T>` 内部维护 `(cb: Option<ViewEventCallback<V, T>>, epoch: u64)`。每次调用 `set(...)` 或 `clear()` 时，`epoch` 都会 `wrapping_add(1)`。
-  2. 派发事件前，[`invoke_slot`](../../crates/rust-cef-gpui/src/events.rs#L320-L338) 通过 `take_with_epoch()` 临时移出闭包并记录其 `epoch`，释放对 `BrowserViewCallbacks` 的借用后调用 `cb(payload, view, window, cx)`。
+  2. 派发事件前，[`invoke_slot`](../../adapters/gpui/src/events.rs#L320-L338) 通过 `take_with_epoch()` 临时移出闭包并记录其 `epoch`，释放对 `BrowserViewCallbacks` 的借用后调用 `cb(payload, view, window, cx)`。
   3. 回调返回后，调用 `restore_if_unchanged(cb, epoch)`：**仅当 `self.epoch == epoch && self.cb.is_none()` 时才把原闭包放回**。
   4. 若回调执行期间调用方重入调用了 `set_on_*(None)` 清空或 `set_on_*(Some(new_cb))` 替换，因 `epoch` 已递增，旧闭包会被直接丢弃，**绝不会覆盖新注册的回调或把已清空的槽位复活**。
 - **视图专属回调的重入语义**：
-  - `on_popup`（`on_popup_epoch`）与 `on_address_changed`（`on_address_epoch`）同样采用单调 `epoch` 保护（[`view.rs:2305-2326`](../../crates/rust-cef-gpui/src/view.rs#L2305-L2326)、[`native_view.rs:1490-1511`](../../crates/rust-cef-gpui/src/native_view.rs#L1490-L1511)）。
+  - `on_popup`（`on_popup_epoch`）与 `on_address_changed`（`on_address_epoch`）同样采用单调 `epoch` 保护（[`view.rs:2305-2326`](../../adapters/gpui/src/view.rs#L2305-L2326)、[`native_view.rs:1490-1511`](../../adapters/gpui/src/native_view.rs#L1490-L1511)）。
   - `on_take_focus`、`on_shortcut`、`on_js_message`、`on_eval_completed`、`on_outbound_drag` 在触发时先 `.take()`，执行完毕后仅当当前槽位仍为 `None`（未被替换为新闭包）时恢复原闭包；若需在回调内部“清除自身”，调用 `set_on_*(None)` 会保留 `None` 状态直到下次显式设置。
-  - **退休清理**：当 `CefBrowser` / `NativeCefBrowser` 遇到实体释放、窗口关闭（`on_window_closed`）或 `Drop` / `retire()` 时，内部调用 `clear_callbacks_and_filters()`（[`view.rs:551-563`](../../crates/rust-cef-gpui/src/view.rs#L551-L563)、`1522-1531`、`native_view.rs:1558-1567`），一次性清空全部回调、`callbacks.clear_all()` 并将 7 个过滤器、`extended_event_mask(0)` 与 `popup_ui_listener_active(false)` 全部归零，防止闭包循环引用或迟到回调触碰已退休窗口。
+  - **退休清理**：当 `CefBrowser` / `NativeCefBrowser` 遇到实体释放、窗口关闭（`on_window_closed`）或 `Drop` / `retire()` 时，内部调用 `clear_callbacks_and_filters()`（[`view.rs:551-563`](../../adapters/gpui/src/view.rs#L551-L563)、`1522-1531`、`native_view.rs:1558-1567`），一次性清空全部回调、`callbacks.clear_all()` 并将 7 个过滤器、`extended_event_mask(0)` 与 `popup_ui_listener_active(false)` 全部归零，防止闭包循环引用或迟到回调触碰已退休窗口。
 
 ### 2.3 扩展事件掩码（`EXT_EVENT_*`）
 
-为避免高噪声回调（tooltip、console、DOM 聚焦节点、V8 上下文、资源响应/完成、frame 生命周期等）在无人订阅时产生跨线程/跨进程 IPC 开销，`rust-cef-core` 定义了 11 个按位订阅掩码常量（[`crates/rust-cef-core/src/ports.rs:31-41`](../../crates/rust-cef-core/src/ports.rs#L31-L41)）。
+为避免高噪声回调（tooltip、console、DOM 聚焦节点、V8 上下文、资源响应/完成、frame 生命周期等）在无人订阅时产生跨线程/跨进程 IPC 开销，`cef-rs-core` 定义了 11 个按位订阅掩码常量（[`crates/cef-rs-core/src/ports.rs:31-41`](../../crates/cef-rs-core/src/ports.rs#L31-L41)）。
 
-- **自动维护**：通过 `impl_view_callback_setter!`（[`events.rs:708-719`](../../crates/rust-cef-gpui/src/events.rs#L708-L719)）注册或取消任意一个共享回调时，宏会自动调用 `self.callbacks.extended_event_mask()` 重算 32 位位图，并通过 `self.handle().set_extended_event_mask(mask)` 实时通知 `BrowserClientState`（[`client.rs:1089-1091`](../../crates/rust-cef-runtime/src/client.rs#L1089-L1091)）。
+- **自动维护**：通过 `impl_view_callback_setter!`（[`events.rs:708-719`](../../adapters/gpui/src/events.rs#L708-L719)）注册或取消任意一个共享回调时，宏会自动调用 `self.callbacks.extended_event_mask()` 重算 32 位位图，并通过 `self.handle().set_extended_event_mask(mask)` 实时通知 `BrowserClientState`（[`client.rs:1089-1091`](../../crates/cef-rs-runtime/src/client.rs#L1089-L1091)）。
 - **全局强制开启**：在创建 Browser 时设置 `BrowserOptions { enable_extended_events: true, .. }` 会绕过掩码检查、强制开启全部 11 类事件（即使视图尚未注册对应 `set_on_*` 回调，也可由全局 `BrowserEventSink` 观测）。
 
-| 常量（`rust_cef_core::ports`） | 位值 | 触发置位的视图回调（`set_on_*`） | 关联 `BrowserOptions` 独立开关 | 原生 CEF 来源与说明 |
+| 常量（`cef_rs_core::ports`） | 位值 | 触发置位的视图回调（`set_on_*`） | 关联 `BrowserOptions` 独立开关 | 原生 CEF 来源与说明 |
 | --- | --- | --- | --- | --- |
 | `EXT_EVENT_TOOLTIP` | `1 << 0` | `set_on_tooltip_changed` | `enable_tooltip_events` | `cef_display_handler_t::on_tooltip`（仅当内容变更且 ≤512B 时发射；若 `enable_tooltip_events=true` 返回 `1` 阻止 CEF 默认提示） |
 | `EXT_EVENT_CONSOLE` | `1 << 1` | `set_on_console_message` | `console_policy.enabled` | `cef_display_handler_t::on_console_message`（按 `console_policy.max_message_bytes` 或默认 `2048` 字节截断） |
@@ -109,7 +109,7 @@ pub type ViewEventCallback<V, T> = Box<dyn FnMut(T, &mut V, &mut Window, &mut Co
 
 ## 3. 共享 Per-View 表面 API（`impl_view_surface_api!`）
 
-`impl_view_surface_api!` 宏（[`crates/rust-cef-gpui/src/events.rs:721-1080`](../../crates/rust-cef-gpui/src/events.rs#L721-L1080)）分别展开到 `CefBrowser`（[`view.rs:1533`](../../crates/rust-cef-gpui/src/view.rs#L1533)）和 `NativeCefBrowser`（[`native_view.rs:1607`](../../crates/rust-cef-gpui/src/native_view.rs#L1607)）的 `impl` 块中，保证两种后端拥有一致的控制与事件表面。
+`impl_view_surface_api!` 宏（[`adapters/gpui/src/events.rs:721-1080`](../../adapters/gpui/src/events.rs#L721-L1080)）分别展开到 `CefBrowser`（[`view.rs:1533`](../../adapters/gpui/src/view.rs#L1533)）和 `NativeCefBrowser`（[`native_view.rs:1607`](../../adapters/gpui/src/native_view.rs#L1607)）的 `impl` 块中，保证两种后端拥有一致的控制与事件表面。
 
 ### 3.1 只读状态查询与导航命令方法
 
@@ -124,7 +124,7 @@ pub type ViewEventCallback<V, T> = Box<dyn FnMut(T, &mut V, &mut Window, &mut Co
 | `pub fn main_http_status(&self) -> Option<i32>` | 主框架最近一次 `LoadFinished` 的 HTTP 状态码 | Window 前台线程 | `FrameLoadEndEventArgs.HttpStatusCode` |
 | `pub fn last_main_frame_error(&self) -> Option<i32>` | 主框架最近一次错误码（`cef_errorcode_t` 原始整数） | Window 前台线程 | `LoadErrorEventArgs.ErrorCode` |
 | `pub fn draggable_regions(&self) -> &[DraggableRegionRect]` | 最新 `-webkit-app-region: drag/no-drag` 区域切片 | Window 前台线程；需开启 `EXT_EVENT_DRAGGABLE_REGIONS` 或 `set_on_draggable_regions_changed` | `IDragHandler.OnDraggableRegionsChanged`（`IDragHandler.cs:36`） |
-| `pub fn navigation_snapshot(&self) -> NavigationSnapshot` | 返回当前原子/锁一致的 [`NavigationSnapshot`](../../crates/rust-cef-core/src/contracts.rs#L1075-L1092) 拷贝 | 无锁/短锁读取 `handle().snapshot()` | `IBrowser` 导航状态聚合 |
+| `pub fn navigation_snapshot(&self) -> NavigationSnapshot` | 返回当前原子/锁一致的 [`NavigationSnapshot`](../../crates/cef-rs-core/src/contracts.rs#L1075-L1092) 拷贝 | 无锁/短锁读取 `handle().snapshot()` | `IBrowser` 导航状态聚合 |
 | `pub fn load_url(&mut self, url: impl Into<String>) -> Result<CommandId, ViewError>` | `Ok(CommandId)` / `Err(ViewError::{RetiredBinding, WrongWindow, Input(EngineError)})` | 先校验 `check_live()`，再投递 `BrowserCommand::Navigate` 到 `TID_UI` | `IWebBrowser.Load` / `LoadUrl`（`IWebBrowser.cs:27`） |
 | `pub fn load_url_with_post_data(&mut self, url: impl Into<String>, post_data: Vec<u8>, content_type: Option<String>) -> Result<CommandId, ViewError>` | `Ok(CommandId)` / `Err(ViewError)` | 投递 `BrowserCommand::LoadUrlWithPostData`；Runtime 在 `client.rs:675-779` 自动完成同源/跨源引导，规避 CEF `156` Site Isolation 下跨源 `LoadRequest` 触发 `INVALID_INITIATOR_ORIGIN` | `WebBrowserExtensions.LoadUrlWithPostData`（`WebBrowserExtensions.cs:843-885`） |
 | `pub fn go_back(&mut self) -> Result<CommandId, ViewError>` | `Ok(CommandId)` / `Err(ViewError)` | 投递 `BrowserCommand::Back` | `WebBrowserExtensions.Back`（`cef_browser_t::go_back`） |
@@ -148,7 +148,7 @@ pub fn set_on_<name>(&mut self, handler: Option<ViewEventCallback<Self, PayloadT
 | --- | --- | --- | --- | --- | --- |
 | 1 | `set_on_browser_created` | `()` | — | `LifeSpanHandler::on_after_created`（`BrowserEvent::Created`） | `IsBrowserInitializedChanged` / `ILifeSpanHandler.OnAfterCreated` |
 | 2 | `set_on_browser_closed` | `()` | — | `LifeSpanHandler::on_before_close` 完成清理后（`BrowserEvent::Closed`） | `ILifeSpanHandler.OnBeforeClose` |
-| 3 | `set_on_create_failed` | `rust_cef_core::ports::EngineError` | — | `create_browser` / `on_after_created` 之前失败或被关闭（`BrowserEvent::CreateFailed`） | 无直接对应（C# 抛出异常） |
+| 3 | `set_on_create_failed` | `cef_rs_core::ports::EngineError` | — | `create_browser` / `on_after_created` 之前失败或被关闭（`BrowserEvent::CreateFailed`） | 无直接对应（C# 抛出异常） |
 | 4 | `set_on_close_cancelled` | `()` | — | `Graceful` 关闭被页面 `onbeforeunload` 拒绝（`BrowserEvent::CloseCancelled`） | 无内置事件（需自行监听 `OnBeforeUnloadDialog`） |
 | 5 | `set_on_before_unload` | [`BeforeUnloadInfo`](#4-载荷结构体参考payload-structs) | — | `JsdialogHandler::on_before_unload_dialog`（`BrowserEvent::BeforeUnloadRequested`） | `IJsDialogHandler.OnBeforeUnloadDialog`（`IJsDialogHandler.cs:39`） |
 | 6 | `set_on_got_focus` | `()` | — | `FocusHandler::on_got_focus`（`BrowserEvent::GotFocus`） | `IFocusHandler.OnGotFocus`（`IFocusHandler.cs:18`） |
@@ -192,7 +192,7 @@ pub fn set_on_<name>(&mut self, handler: Option<ViewEventCallback<Self, PayloadT
 
 ## 4. 载荷结构体参考（Payload Structs）
 
-以下 14 个结构体定义于 [`crates/rust-cef-gpui/src/events.rs:23-107`](../../crates/rust-cef-gpui/src/events.rs#L23-L107)（均在 `rust_cef_gpui` 根模块重导出），与 [`crates/rust-cef-core/src/contracts.rs`](../../crates/rust-cef-core/src/contracts.rs) 中的 6 个基础契约结构体共同构成全部 `set_on_*` 载荷。
+以下 14 个结构体定义于 [`adapters/gpui/src/events.rs:23-107`](../../adapters/gpui/src/events.rs#L23-L107)（均在 `cef_rs_gpui` 根模块重导出），与 [`crates/cef-rs-core/src/contracts.rs`](../../crates/cef-rs-core/src/contracts.rs) 中的 6 个基础契约结构体共同构成全部 `set_on_*` 载荷。
 
 ### 4.1 加载、导航与页面状态载荷
 
@@ -276,7 +276,7 @@ pub struct ConsoleMessageInfo {
 ```
 | 字段 | 类型 | 默认值 / 边界 | 说明 |
 | --- | --- | --- | --- |
-| `severity` | [`ConsoleSeverity`](../../crates/rust-cef-core/src/contracts.rs#L175-L182) | `Default / Verbose / Info / Warning / Error / Fatal` | 映射自 `cef_log_severity_t` |
+| `severity` | [`ConsoleSeverity`](../../crates/cef-rs-core/src/contracts.rs#L175-L182) | `Default / Verbose / Info / Warning / Error / Fatal` | 映射自 `cef_log_severity_t` |
 | `message` | `String` | UTF-8 安全截断至 `console_policy.max_message_bytes`（上限 `MAX_CONSOLE_MESSAGE_BYTES = 4096`，默认 `2048`） | 控制台文本内容 |
 | `line` | `i32` | — | 触发日志的源码行号 |
 
@@ -373,7 +373,7 @@ pub struct V8ContextLifecycleInfo {
 
 除 `impl_view_surface_api!` 共享的 39 个回调外，`CefBrowser` 与 `NativeCefBrowser` 还各自提供类型安全的视图专属回调，由 `sync_ux()` 与 `sync_js()` 直接派发：
 
-### 5.1 `CefBrowser` 专属回调（[`crates/rust-cef-gpui/src/view.rs:698-719, 1535-1562, 1913-1915`](../../crates/rust-cef-gpui/src/view.rs#L698-L719)）
+### 5.1 `CefBrowser` 专属回调（[`adapters/gpui/src/view.rs:698-719, 1535-1562, 1913-1915`](../../adapters/gpui/src/view.rs#L698-L719)）
 
 | 类型别名与 Setter | 精确签名 | 载荷与返回语义 | 特别规则 / 差异 |
 | --- | --- | --- | --- |
@@ -385,7 +385,7 @@ pub struct V8ContextLifecycleInfo {
 | `EvalCompletedCallback`<br>`set_on_eval_completed` | `Box<dyn FnMut(EvalRequestId, EvalOutcome, &mut CefBrowser, &mut Window, &mut Context<CefBrowser>)>` | `(id: EvalRequestId, outcome: EvalOutcome)` | 先唤醒 `AsyncOpLedger` 对应 `Future`，再通知该回调 |
 | `OutboundDragCallback`<br>`set_on_outbound_drag` | `Box<dyn FnMut(OutboundDragStart, &mut CefBrowser, &mut Window, &mut Context<CefBrowser>) -> Option<OutboundDragFinish>>` | 返回 `Some(finish)` 立即提交 `FinishOutboundDrag` 并结束拖拽；返回 `None` 移交宿主随后通过 `finish_outbound_drag` 完成 | 仅当注册了该回调时截获，否则走默认 COM OLE `DoDragDrop` / 帧内 OSR 拖拽状态机（`view.rs:2327-2484`） |
 
-### 5.2 `NativeCefBrowser` 专属回调（[`crates/rust-cef-gpui/src/native_view.rs:1162-1182, 1609-1634`](../../crates/rust-cef-gpui/src/native_view.rs#L1162-L1182)）
+### 5.2 `NativeCefBrowser` 专属回调（[`adapters/gpui/src/native_view.rs:1162-1182, 1609-1634`](../../adapters/gpui/src/native_view.rs#L1162-L1182)）
 
 `NativeCefBrowser` 提供与 `CefBrowser` 一一对应的 6 个 `Native*` 别名（接收 `&mut NativeCefBrowser` 与 `&mut Context<NativeCefBrowser>`）：
 - `NativePopupCallback` + `set_on_popup`
@@ -399,7 +399,7 @@ pub struct V8ContextLifecycleInfo {
 
 ### 5.3 `resolve_popup_decision` 四级裁决优先级
 
-当页面调用 `window.open` 或点击 `target="_blank"` 时，`RuntimeLifeSpanHandler::on_before_popup`（`client.rs:1780-1868`）与 `RuntimeRequestHandler::on_open_urlfrom_tab`（`client.rs:2520-2556`）调用 [`BrowserClientState::resolve_popup_decision`](../../crates/rust-cef-runtime/src/client.rs#L1124-L1149)，严格按以下顺序决断（高优先级存在时低优先级不参与）：
+当页面调用 `window.open` 或点击 `target="_blank"` 时，`RuntimeLifeSpanHandler::on_before_popup`（`client.rs:1780-1868`）与 `RuntimeRequestHandler::on_open_urlfrom_tab`（`client.rs:2520-2556`）调用 [`BrowserClientState::resolve_popup_decision`](../../crates/cef-rs-runtime/src/client.rs#L1124-L1149)，严格按以下顺序决断（高优先级存在时低优先级不参与）：
 
 1. **`HostCapabilities.popup`**（`PopupService::decide_popup`）：若 Runtime 或 Browser 级注入了 `PopupService`，直接取其返回决策（注意 `PopupService::decide_popup` 默认实现内部调用 `on_popup_request` 后返回 `PopupDecision::Cancel`）。
 2. **同步 `PopupFilter`**（`set_popup_filter(Some(..))`）：由调用方在 `TID_UI` 同步决定 `Cancel` / `AllowNativePopup` / `NavigateCurrentTab`。
@@ -414,9 +414,9 @@ pub struct V8ContextLifecycleInfo {
 
 ## 6. 同步策略过滤器（Synchronous Filters）
 
-因为 CEF 原生回调需要同步返回布尔值（是否拦截/已处理），GPUI 视图通过 `impl_view_surface_api!` 提供 7 个直接写入 `PopupAndNavRoutingState`（`Arc + Mutex`，[`client.rs:338-548`](../../crates/rust-cef-runtime/src/client.rs#L338-L548)）的同步过滤器 Setter。这些过滤器**独立于 GPUI 借用**，直接运行在 CEF 回调线程上。
+因为 CEF 原生回调需要同步返回布尔值（是否拦截/已处理），GPUI 视图通过 `impl_view_surface_api!` 提供 7 个直接写入 `PopupAndNavRoutingState`（`Arc + Mutex`，[`client.rs:338-548`](../../crates/cef-rs-runtime/src/client.rs#L338-L548)）的同步过滤器 Setter。这些过滤器**独立于 GPUI 借用**，直接运行在 CEF 回调线程上。
 
-| Setter 方法（`CefBrowser` / `NativeCefBrowser` 接收 `&mut self`；`BrowserHandle` 接收 `&self`） | 过滤器类型别名（`rust_cef_core::host_capabilities`） | CEF 回调点 & 执行线程 | 决策枚举与返回值语义 |
+| Setter 方法（`CefBrowser` / `NativeCefBrowser` 接收 `&mut self`；`BrowserHandle` 接收 `&self`） | 过滤器类型别名（`cef_rs_core::host_capabilities`） | CEF 回调点 & 执行线程 | 决策枚举与返回值语义 |
 | --- | --- | --- | --- |
 | `set_popup_filter` | `PopupFilter`<br>`Arc<dyn Fn(&PopupRequest) -> PopupDecision + Send + Sync>` | `LifeSpanHandler::on_before_popup`<br>`RequestHandler::on_open_urlfrom_tab`<br>**`TID_UI`** | `PopupDecision::Cancel` -> 返回 `1`；<br>`AllowNativePopup { no_javascript_access }` -> 校验策略后创建受管弹出窗并返回 `0`；<br>`NavigateCurrentTab` -> 投递主框架导航并返回 `1` |
 | `set_navigation_filter` | `NavigationFilter`<br>`Arc<dyn Fn(&NavigationRequest) -> NavigationDecision + Send + Sync>` | `RequestHandler::on_before_browse`<br>**`TID_UI`**（在 `TrustedContentPolicy` 检查通过后执行） | `NavigationDecision::Allow` -> 返回 `0`；<br>`NavigationDecision::Cancel` -> 返回 `1` 取消导航（不产生 `PolicyDenied` 审计） |
@@ -426,7 +426,7 @@ pub struct V8ContextLifecycleInfo {
 | `set_focus_filter` | `SetFocusFilter`<br>`Arc<dyn Fn(BrowserId, FocusRequestSource) -> FocusDecision + Send + Sync>` | `FocusHandler::on_set_focus`<br>**`TID_UI`** | `FocusDecision::Allow` -> 返回 `0`（默认）；<br>`FocusDecision::Cancel` -> 返回 `1` 禁止抢占焦点 |
 | `set_protocol_execution_filter` | `ProtocolExecutionFilter`<br>`Arc<dyn Fn(BrowserId, &str) -> ProtocolExecutionDecision + Send + Sync>` | `ResourceRequestHandler::on_protocol_execution`<br>**`TID_IO`** ⚠️ | `ProtocolExecutionDecision::AllowOsExecution` -> 置 `*allow_os_execution = 1`；<br>`Deny`（或未设置） -> `*allow_os_execution = 0` 并记录 `PolicyAction::ExternalProtocol` |
 
-### 6.1 过滤器输入结构体与决策枚举定义（[`crates/rust-cef-core/src/host_capabilities.rs:311-424`](../../crates/rust-cef-core/src/host_capabilities.rs#L311-L424)、[`contracts.rs:846-871`](../../crates/rust-cef-core/src/contracts.rs#L846-L871)）
+### 6.1 过滤器输入结构体与决策枚举定义（[`crates/cef-rs-core/src/host_capabilities.rs:311-424`](../../crates/cef-rs-core/src/host_capabilities.rs#L311-L424)、[`contracts.rs:846-871`](../../crates/cef-rs-core/src/contracts.rs#L846-L871)）
 
 ```rust
 pub struct PopupRequest {
@@ -476,14 +476,14 @@ pub enum FocusRequestSource {
 
 > **CEF `156.0.31` vs CefSharp `156.0.15` 关键差异与线程不变量**：
 > 1. **`on_protocol_execution` 线程差异**：CefSharp `IResourceRequestHandler.cs:122` 注释声称 `OnProtocolExecution` 在 CEF UI 线程触发，但 **CEF `156.0.31` 头文件（`.cef/156.0.31_windows_x86_64/include/capi/cef_resource_request_handler_capi.h:200`）明确标明该函数在 `IO thread`（`TID_IO`）调用**。因此注册给 `set_protocol_execution_filter` 的闭包不得阻塞、不得等待 GPUI 前台消息、也不得直接访问非线程安全状态。
-> 2. **快捷键抢占顺序**：在 `RuntimeKeyboardHandler::on_pre_key_event`（[`client.rs:2312-2347`](../../crates/rust-cef-runtime/src/client.rs#L2312-L2347)）中，当 `RawKeyDown` / `KeyDown` 匹配了静态 `BrowserOptions::shortcut_filter` 时，会**立即发送 `BrowserEvent::HostShortcutTriggered` 并返回 `1`**，跳过 `PreKeyFilter`；未命中静态快捷键表才会继续执行 `PreKeyFilter`。
+> 2. **快捷键抢占顺序**：在 `RuntimeKeyboardHandler::on_pre_key_event`（[`client.rs:2312-2347`](../../crates/cef-rs-runtime/src/client.rs#L2312-L2347)）中，当 `RawKeyDown` / `KeyDown` 匹配了静态 `BrowserOptions::shortcut_filter` 时，会**立即发送 `BrowserEvent::HostShortcutTriggered` 并返回 `1`**，跳过 `PreKeyFilter`；未命中静态快捷键表才会继续执行 `PreKeyFilter`。
 > 3. **`PopupFilter` 与策略边界**：即使 `PopupFilter` 返回 `AllowNativePopup` 或 `NavigateCurrentTab`，`client.rs:1818-1831` 仍强制核验 `policy_allowed`（即 `TrustedContentPolicy`）；未列入白名单的 URL 仍会被拒绝并触发 `PolicyAction` 审计。
 
 ---
 
 ## 7. `BeforeUnload` 两阶段协议（Two-Phase Semantics）
 
-网页注册了 `window.onbeforeunload` 且用户修改过内容时，触发 `Graceful` 关闭或导航/刷新会进入 CEF `JsdialogHandler::on_before_unload_dialog`。由于 CEF 底层 `javascript_dialog_manager.cc` 在携带 `JsdialogCallback` 被意外 `Drop` 时会自动按 `false` 应答，且 `cont()` 可能同步重入 `on_reset_dialog_state`（见 [`crates/rust-cef-runtime/src/before_unload.rs:1-6`](../../crates/rust-cef-runtime/src/before_unload.rs#L1-L6)），本 SDK 实现了严格的**单请求令牌 + 两阶段无锁应答协议**：
+网页注册了 `window.onbeforeunload` 且用户修改过内容时，触发 `Graceful` 关闭或导航/刷新会进入 CEF `JsdialogHandler::on_before_unload_dialog`。由于 CEF 底层 `javascript_dialog_manager.cc` 在携带 `JsdialogCallback` 被意外 `Drop` 时会自动按 `false` 应答，且 `cont()` 可能同步重入 `on_reset_dialog_state`（见 [`crates/cef-rs-runtime/src/before_unload.rs:1-6`](../../crates/cef-rs-runtime/src/before_unload.rs#L1-L6)），本 SDK 实现了严格的**单请求令牌 + 两阶段无锁应答协议**：
 
 ```
 CEF TID_UI: on_before_unload_dialog(is_reload, callback)
@@ -512,15 +512,15 @@ CEF TID_UI: answer_before_unload(request, allow) -> finish_dialog(...)
 ```
 
 - **常量与关键机制**：
-  - [`BEFORE_UNLOAD_DEADLINE`](../../crates/rust-cef-runtime/src/before_unload.rs#L18)：`Duration::from_secs(10)`，每 `100ms` 投递一次 `BeforeUnloadSweep`（使用 `post_delayed_while_draining` 确保停机排空期仍能安全结算）。
-  - [`ClosePromptCut`](../../crates/rust-cef-runtime/src/before_unload.rs#L23-L29)：在发出 `BeforeUnloadRequested` 时捕获的关闭尝试实例标识（`Arc<()>`）。只有当拒绝离开发生在同一次 `Graceful` 关闭且未升级为 `Force` 时，才会将浏览器状态从 `Closing` 恢复为 `Alive` 并派发 `on_close_cancelled`；过时关闭尝试无法撤回后继关闭。
+  - [`BEFORE_UNLOAD_DEADLINE`](../../crates/cef-rs-runtime/src/before_unload.rs#L18)：`Duration::from_secs(10)`，每 `100ms` 投递一次 `BeforeUnloadSweep`（使用 `post_delayed_while_draining` 确保停机排空期仍能安全结算）。
+  - [`ClosePromptCut`](../../crates/cef-rs-runtime/src/before_unload.rs#L23-L29)：在发出 `BeforeUnloadRequested` 时捕获的关闭尝试实例标识（`Arc<()>`）。只有当拒绝离开发生在同一次 `Graceful` 关闭且未升级为 `Force` 时，才会将浏览器状态从 `Closing` 恢复为 `Alive` 并派发 `on_close_cancelled`；过时关闭尝试无法撤回后继关闭。
   - **强制关闭与不可控卸载保护**：若持有未应答回调期间进程/Registry 进入不可控卸载，`BeforeUnloadRequests::abandon()` 对残留原生 `JsdialogCallback` 执行 `std::mem::forget(callback)`，避免 Drop 触发 C++ 析构重入锁死。
 
 ---
 
 ## 8. `BrowserEvent`、`BrowserCommand`（事件/控制子集）与 `BrowserHandle` 通道 API
 
-### 8.1 [`BrowserEvent`](../../crates/rust-cef-core/src/ports.rs#L338-L456) 全量变体路由表
+### 8.1 [`BrowserEvent`](../../crates/cef-rs-core/src/ports.rs#L338-L456) 全量变体路由表
 
 | 分类 | `BrowserEvent` 变体 | 对应 `set_on_*` / 消费方 |
 | --- | --- | --- |
@@ -534,7 +534,7 @@ CEF TID_UI: answer_before_unload(request, allow) -> finish_dialog(...)
 | **渲染进程与诊断** | `RenderViewReady`, `RendererTerminated { native_status, code }`, `Unresponsive`, `Responsive`, `CaptureFailed(EngineError)` | `set_on_render_view_ready`, `set_on_renderer_terminated`, `set_on_render_process_responsive_changed`, 全局 `BrowserEventSink` |
 | **拖放与无障碍** | `StartOutboundDrag(OutboundDragStart)`, `OutboundDragCursorChanged(DragOperationMask)`, `AccessibilityTreeUpdated { generation, node_count, truncated }` | `set_on_outbound_drag` / OLE 拖拽引擎 / 无障碍快照更新（见 [desktop-services.md](desktop-services.md)） |
 
-### 8.2 事件/对话控制相关 [`BrowserCommand`](../../crates/rust-cef-core/src/ports.rs#L86-L139) 与 [`BrowserHandle`](../../crates/rust-cef-core/src/ports.rs#L1344-L1496) 方法
+### 8.2 事件/对话控制相关 [`BrowserCommand`](../../crates/cef-rs-core/src/ports.rs#L86-L139) 与 [`BrowserHandle`](../../crates/cef-rs-core/src/ports.rs#L1344-L1496) 方法
 
 - **核心事件控制命令**：
   - `BrowserCommand::ResolveBeforeUnload { request: RequestId, allow: bool }`：响应 `BeforeUnloadRequested`。
@@ -565,7 +565,7 @@ CEF TID_UI: answer_before_unload(request, allow) -> finish_dialog(...)
 use std::sync::Arc;
 
 use gpui::Entity;
-use rust_cef_gpui::{
+use cef_rs_gpui::{
     BeforeUnloadInfo, CefBrowser, LoadEndInfo, LoadErrorInfo, ViewError,
     host_capabilities::{
         NavigationDecision, NavigationRequest, PopupDecision, PopupPolicy, PopupRequest,

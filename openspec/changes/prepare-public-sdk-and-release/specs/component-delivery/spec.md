@@ -3,14 +3,14 @@
 ## ADDED Requirements
 
 ### Requirement: Public cef-rs-gpui branding and zero-mutation workspace hygiene
-仓库顶层说明文档与根清单元数据 SHALL 与 `cef-rs-gpui` 公开品牌保持一致，同时消除 `gpui-component` 等工作区未使用依赖编译告警并完成 `legacy-demo` 遗留形态的清理/归档评估；上述整理 SHALL 保持全部 4 份 `Cargo.lock` 字节不变、`crates/rust-cef-core` 零修改以及 `scripts/check.ps1` 与 `scripts/test-component-demo.ps1` 既有验证契约可用。
+仓库顶层说明文档与根清单元数据 SHALL 与 `cef-rs-gpui` 公开品牌保持一致，同时消除 `gpui-component` 等工作区未使用依赖编译告警并完成 `legacy-demo` 遗留形态的清理/归档评估；上述整理 SHALL 保持全部 4 份 `Cargo.lock` 字节不变、`crates/cef-rs-core` 零修改以及 `scripts/check.ps1` 与 `scripts/test-component-demo.ps1` 既有验证契约可用。
 
 #### Scenario: Workspace builds without unused dependency warnings or lockfile drift
 - **WHEN** 开发者或 CI 在工作区根目录执行离线锁定检查（`cargo check --locked`）
-- **THEN** 构建不再产生 `unused_workspace_dependencies`（`gpui-component`）警告，`README.md` 与 `Cargo.toml` 准确体现 `cef-rs-gpui` 身份，且全部 4 份 `Cargo.lock` 与 `crates/rust-cef-core` 字节级保持不变
+- **THEN** 构建不再产生 `unused_workspace_dependencies`（`gpui-component`）警告，`README.md` 与 `Cargo.toml` 准确体现 `cef-rs-gpui` 身份，且全部 4 份 `Cargo.lock` 与 `crates/cef-rs-core` 字节级保持不变
 
 #### Scenario: Legacy demo assessment preserves existing check and validation scripts
-- **WHEN** 完成 `legacy-demo`（`src/main.rs`、`src/windows.rs`、`src/ui.rs`、`src/browser/`）依赖图与维护边界审计并执行既有验证脚本
+- **WHEN** 完成 `legacy-demo`（`examples/gpui-demo/src/main.rs`、`examples/gpui-demo/src/windows.rs`、`examples/gpui-demo/src/ui.rs`、`examples/gpui-demo/src/browser/`）依赖图与维护边界审计并执行既有验证脚本
 - **THEN** 文档与配置明确标识 `legacy-demo` 的非默认遗留/归档状态，`scripts/check.ps1`、`scripts/test-component-demo.ps1` 与 `runtime-probe` 全部现有契约继续完整运行并通过
 
 ### Requirement: Automated CI verification and reproducible Windows release packaging
@@ -18,7 +18,7 @@
 
 #### Scenario: CI workflow validates formatting, cross-platform crates, and Windows checks
 - **WHEN** 代码推送或 Pull Request 触发 `.github/workflows/ci.yml`
-- **THEN** 流水线执行 `cargo fmt --check`、跨平台 `rust-cef-core` / `rust-cef-ui` 检查与测试，并在 Windows x64 runner 上使用短构建路径与 UTF-8 工具链运行 `scripts/check.ps1` 及工作区检查
+- **THEN** 流水线执行 `cargo fmt --check`、跨平台 `cef-rs-core` / `cef-rs-ui` 检查与测试，并在 Windows x64 runner 上使用短构建路径与 UTF-8 工具链运行 `scripts/check.ps1` 及工作区检查
 
 #### Scenario: Release workflow packages Windows x64 bundle with SHA-256 manifest
 - **WHEN** 发布标签或手动触发 `.github/workflows/release.yml`

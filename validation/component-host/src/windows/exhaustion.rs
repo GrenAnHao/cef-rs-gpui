@@ -1,7 +1,7 @@
 //! Validation-only recovery exhaustion through actual GPUI layout and desktop observation.
 use super::pointer_probe::{PointerProbe, WindowInfo};
 use super::*;
-use rust_cef_gpui::{
+use cef_rs_gpui::{
     UiComposition,
     contracts::SessionState,
     ports::{BrowserCommand, BrowserHandle, CaptureFailureKind},
@@ -382,7 +382,7 @@ impl Run<'_> {
             .filter(|v| *v > 0)
             .ok_or("missing actual CEF UI thread".into())
     }
-    fn control_state(&self) -> Result<rust_cef_gpui::test_support::FrameProbeState, String> {
+    fn control_state(&self) -> Result<cef_rs_gpui::test_support::FrameProbeState, String> {
         self.rt
             .probe_frame_state(self.id)
             .ok_or("missing probe state".into())
@@ -668,7 +668,7 @@ async fn inner(
         let e = CefBrowser::new(attachment, w, app)?;
         host.browser = Some(e.clone());
         app.notify();
-        Ok::<_, rust_cef_gpui::ViewError>(e)
+        Ok::<_, cef_rs_gpui::ViewError>(e)
     })?
     .map_err(|e| format!("exhaustion View: {e:?}"))?;
     let mut composition = UiComposition::new(NonZeroUsize::new(1).ok_or("zero route")?);
@@ -1140,7 +1140,7 @@ pub(super) async fn body(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use rust_cef_gpui::contracts::RuntimeGeneration;
+    use cef_rs_gpui::contracts::RuntimeGeneration;
     #[test]
     fn same_target_recovery_cannot_borrow_new_generation_ack_or_ninth_invalidate() {
         let exhausted = FrameRecoveryDiagnostics {

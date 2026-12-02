@@ -216,8 +216,8 @@ try {
     if ($Release) { $cargoOptions += '--release' }
     Push-Location $PocRoot
     try {
-        $helper = Build-SmokeExecutable 'rust-cef-helper' (@('build') + $cargoOptions + @('-p','rust-cef-helper','--bin','rust-cef-helper'))
-        $demoArgs = $cargoOptions + @('-p','gpui-cef-poc','--features','component-demo','--bin','gpui-cef-component-demo')
+        $helper = Build-SmokeExecutable 'cef-rs-helper' (@('build') + $cargoOptions + @('-p','cef-rs-helper','--bin','cef-rs-helper'))
+        $demoArgs = $cargoOptions + @('-p','cef-rs-gpui-examples','--features','component-demo','--bin','gpui-cef-component-demo')
         if ($Release) {
             $demo = Build-SmokeExecutable 'gpui-cef-component-demo' (@('build') + $demoArgs)
         } else {

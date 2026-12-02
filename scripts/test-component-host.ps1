@@ -711,7 +711,7 @@ try {
     if($Scenario -in $isolatedStagingScenarios){$summary.host_pdb_enabled=-not $TimingHostNoPdb}
     Push-Location $PocRoot
     try {
-        $helper=Build-Executable @('build','--locked','--target',$PocTarget,'-p','rust-cef-helper','--bin','rust-cef-helper') 'rust-cef-helper' (Join-Path $run 'helper-build.log')
+        $helper=Build-Executable @('build','--locked','--target',$PocTarget,'-p','cef-rs-helper','--bin','cef-rs-helper') 'cef-rs-helper' (Join-Path $run 'helper-build.log')
         $hostBuildArgs=@('build','--locked','--manifest-path','validation/component-host/Cargo.toml','--target',$PocTarget)
         if($Scenario -in @('Exhaustion','Visibility','SourceViewer','FindView','MenuDefault','PaintLatency') -or $MenuServicesProbe -or $ResizeCaptureEvidence -or $ResizePassive){$hostBuildArgs+=@('--features','validation')}
         $rustcArgs=@()
@@ -732,7 +732,7 @@ try {
         . (Join-Path $PSScriptRoot 'component-spelling-dictionary-fixture.ps1')
         Add-SpellingDictionaryFixture -Dictionary $SpellingDictionaryFixture -License $SpellingDictionaryLicense -Bundle $bundle -Run $run
         $summary.spelling_dictionary_fixture=$true
-    }    $hostFile=Join-Path $bundle 'component-host.exe'; $helperFile=Join-Path $bundle 'rust-cef-helper.exe'
+    }    $hostFile=Join-Path $bundle 'component-host.exe'; $helperFile=Join-Path $bundle 'cef-rs-helper.exe'
     Write-JsonFile @{host_artifact=$hostArtifact;helper_artifact=$helper;host_sha256=(Get-FileHash -LiteralPath $hostFile).Hash;helper_sha256=(Get-FileHash -LiteralPath $helperFile).Hash} (Join-Path $run 'artifact-identity.json')
     $modes=if($Mode -eq 'All'){@('Integrated','Threaded')}else{@($Mode)}
     $backends=if($Backend -eq 'All'){@('Software','D3d11')}else{@($Backend)}

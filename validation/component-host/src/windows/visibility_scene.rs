@@ -15,7 +15,7 @@
 use super::pointer_probe::{PointerProbe, WindowInfo};
 use super::visibility::OwnerVisibility;
 use super::*;
-use rust_cef_gpui::{UiComposition, contracts::SessionState};
+use cef_rs_gpui::{UiComposition, contracts::SessionState};
 use std::num::NonZeroUsize;
 
 const WAIT: Duration = Duration::from_secs(20);
@@ -368,7 +368,7 @@ async fn inner(
         let view = CefBrowser::new(attachment, w, app)?;
         host.browser = Some(view.clone());
         app.notify();
-        Ok::<_, rust_cef_gpui::ViewError>(view)
+        Ok::<_, cef_rs_gpui::ViewError>(view)
     })?
     .map_err(|e| format!("visibility View: {e:?}"))?;
     update(cx, root, |_, w, app| {

@@ -94,7 +94,7 @@ try {
             # Match the Rust CLI's canonical values even on case-insensitive PS5 validation.
             $cliMode = if ($Mode -ieq 'Integrated') { 'Integrated' } else { 'Threaded' }
             $cliBackend = if ($Backend -ieq 'D3d11') { 'D3d11' } else { 'Software' }
-            $arguments = @('--bundle',$bundle,'--helper',(Join-Path $bundle 'rust-cef-helper.exe'),'--cache-root',$root,'--mode',$cliMode,'--backend',$cliBackend)
+            $arguments = @('--bundle',$bundle,'--helper',(Join-Path $bundle 'cef-rs-helper.exe'),'--cache-root',$root,'--mode',$cliMode,'--backend',$cliBackend)
             if ($SmokeSeconds -gt 0) { $arguments += @('--smoke-ms',[string]($SmokeSeconds * 1000)) }
             Invoke-Checked (Join-Path $bundle 'gpui-cef-component-demo.exe') $arguments
         }

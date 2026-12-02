@@ -1,7 +1,7 @@
 //! Explicit pointer-only owner-IME prerequisites, not a Chinese input test.
 //! No mode switching, keyboard submission, system caret ownership or timer.
 use super::*;
-use rust_cef_gpui::ports::BrowserHandle;
+use cef_rs_gpui::ports::BrowserHandle;
 
 fn creation_ready(states: [SessionState; 2]) -> Result<bool, String> {
     if states

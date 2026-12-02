@@ -1,7 +1,7 @@
 //! Partial 11.3: real public-window/layout resize, independent desktop pixels.
 //! No CEF viewport calls, synthetic input/DPI, mode switching or full-task claim.
 use super::*;
-use rust_cef_gpui::{UiComposition, contracts::SessionState, ports::BrowserHandle};
+use cef_rs_gpui::{UiComposition, contracts::SessionState, ports::BrowserHandle};
 use std::num::NonZeroUsize;
 
 const EXTENTS: [(u32, u32); 5] = [(320, 240), (16, 12), (500, 300), (64, 48), (320, 240)];
@@ -242,7 +242,7 @@ fn write_failure(
     original: &str,
 ) -> Result<(), String> {
     use super::exhaustion_evidence::{atomic, probe_json, recovery_json};
-    use rust_cef_gpui::test_support::probe_frame_sha256;
+    use cef_rs_gpui::test_support::probe_frame_sha256;
 
     let id = out.browser;
     let query_error = |message: String| object(vec![("query_error", quote(&message))]);
@@ -357,10 +357,7 @@ impl<'a> ResizeTransitions<'a> {
         (i.surface_generation, i.sequence, i.width, i.height)
     }
 
-    fn native(
-        &self,
-        rt: &Runtime,
-    ) -> Result<rust_cef_gpui::test_support::FrameProbeState, String> {
+    fn native(&self, rt: &Runtime) -> Result<cef_rs_gpui::test_support::FrameProbeState, String> {
         rt.probe_frame_state(self.browser)
             .ok_or("verified Resize callback ledger missing".into())
     }
@@ -386,7 +383,7 @@ impl<'a> ResizeTransitions<'a> {
 
     fn arm(&mut self, rt: &Runtime, target: (u32, u32)) -> Result<(), String> {
         use super::exhaustion_evidence::LetterboxCut;
-        use rust_cef_gpui::test_support::probe_frame_sha256;
+        use cef_rs_gpui::test_support::probe_frame_sha256;
         self.verify(rt, None)?;
         let (old, sha256) = self
             .prior
@@ -449,7 +446,7 @@ impl<'a> ResizeTransitions<'a> {
     }
 
     fn full_frame(&mut self, rt: &Runtime, f: &OwnedFrame) -> Result<bool, String> {
-        use rust_cef_gpui::test_support::probe_frame_sha256;
+        use cef_rs_gpui::test_support::probe_frame_sha256;
         let count = self.verify(rt, None)?;
         let sha256 = probe_frame_sha256(f);
         if let Some(cut) = self.active.as_ref() {
@@ -651,7 +648,7 @@ async fn run(
         let view = CefBrowser::new(attachment, w, app)?;
         host.browser = Some(view.clone());
         app.notify();
-        Ok::<_, rust_cef_gpui::ViewError>(view)
+        Ok::<_, cef_rs_gpui::ViewError>(view)
     })?
     .map_err(|e| format!("resize view: {e:?}"))?;
     update(cx, root, |_, w, app| {
@@ -775,10 +772,10 @@ async fn run(
                     *owner = Some(id);
                 }
                 rt.probe_frame_control(
-                id,
-                rust_cef_gpui::test_support::FrameProbeControl::RejectIncompleteUntilReleased,
-            )
-            .map_err(|e| format!("resize exhaustion arm: {e:?}"))?;
+                    id,
+                    cef_rs_gpui::test_support::FrameProbeControl::RejectIncompleteUntilReleased,
+                )
+                .map_err(|e| format!("resize exhaustion arm: {e:?}"))?;
                 let arm_until = (Instant::now() + Duration::from_secs(20)).min(deadline);
                 loop {
                     if rt
@@ -812,10 +809,12 @@ async fn run(
                     // Judge the product's own event, not a polled counter: the sink
                     // records ResizeExhausted when it publishes, so no polling gap
                     // can miss it.
-                    exhaustions = stats.capture_events.lock().unwrap().count_kind(
-                        id,
-                        rust_cef_gpui::ports::CaptureFailureKind::ResizeExhausted,
-                    ) as u64;
+                    exhaustions = stats
+                        .capture_events
+                        .lock()
+                        .unwrap()
+                        .count_kind(id, cef_rs_gpui::ports::CaptureFailureKind::ResizeExhausted)
+                        as u64;
                     if exhaustions >= 1 {
                         break;
                     }
@@ -835,7 +834,7 @@ async fn run(
                 // published; the refusal cannot be left armed past exhaustion.
                 rt.probe_frame_control(
                     id,
-                    rust_cef_gpui::test_support::FrameProbeControl::ReleaseIncompleteRefusals,
+                    cef_rs_gpui::test_support::FrameProbeControl::ReleaseIncompleteRefusals,
                 )
                 .map_err(|e| format!("resize exhaustion release: {e:?}"))?;
                 let release_until = (Instant::now() + Duration::from_secs(20)).min(deadline);

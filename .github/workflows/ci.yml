@@ -22,10 +22,10 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt
-      - run: cargo fmt -p gpui-cef-poc -p rust-cef-ui -p rust-cef-helper -p rust-cef-runtime -p rust-cef-gpui -- --check
+      - run: cargo fmt --all -- --check
 
   core-and-ui:
-    name: Core & UI (${{ matrix.os }})
+    name: Core, UI & Component (${{ matrix.os }})
     strategy:
       fail-fast: false
       matrix:
@@ -36,9 +36,11 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - name: Run core tests
-        run: cargo test --locked -p rust-cef-core
-      - name: Check rust-cef-ui
-        run: cargo check --locked -p rust-cef-ui
+        run: cargo test --locked -p cef-rs-core
+      - name: Check cef-rs-ui
+        run: cargo check --locked -p cef-rs-ui
+      - name: Check cef-rs-component
+        run: cargo check --locked -p cef-rs-component
 
   windows-msvc:
     name: Windows x64 MSVC Checks & Unit Tests
@@ -90,11 +92,13 @@ jobs:
           Set-Utf8CompilerFlag
           cargo check --locked --workspace
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          cargo check --locked --target x86_64-pc-windows-msvc --bin gpui-cef-example --bin gpui-cef-component-demo --features component-demo
+          cargo check --locked --target x86_64-pc-windows-msvc -p cef-rs-component -p cef-rs-helper
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          cargo test --locked --target x86_64-pc-windows-msvc -p rust-cef-runtime --lib
+          cargo check --locked --target x86_64-pc-windows-msvc -p cef-rs-gpui-examples --bin gpui-cef-example --bin gpui-cef-component-demo --features component-demo
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          cargo test --locked --target x86_64-pc-windows-msvc -p rust-cef-gpui --lib
+          cargo test --locked --target x86_64-pc-windows-msvc -p cef-rs-runtime --lib
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          cargo test --locked --target x86_64-pc-windows-msvc --bin gpui-cef-example --bin gpui-cef-component-demo --features component-demo
+          cargo test --locked --target x86_64-pc-windows-msvc -p cef-rs-gpui --lib
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cargo test --locked --target x86_64-pc-windows-msvc -p cef-rs-gpui-examples --bin gpui-cef-example --bin gpui-cef-component-demo --features component-demo
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

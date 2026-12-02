@@ -177,7 +177,7 @@ CefBrowser SHALL 嵌入宿主现有 GPUI 窗口而不创建 Application、固定
 - **THEN** 拖入能力仍正常生效，但向外拖出被组件显式拒绝且不会阻塞消息泵
 
 ### Requirement: Opt-in desktop browser shell mode
-交付示例宿主 `gpui-cef-component-demo` SHALL 完整保持全部现有命令行参数（包括 `--smoke-ms`、`--observer-gate`、`--context-menu`、`--ux-controls`、`--host-capabilities` 与 `--page`）及默认被动冒烟行为向后兼容，同时提供显式 opt-in 的 `--browser-shell true|false`（默认 `false`）多标签完整桌面浏览器演示模式，且仅通过公开 `rust-cef-gpui` 与 `rust-cef-core` 接口实现全部能力。
+交付示例宿主 `gpui-cef-component-demo` SHALL 完整保持全部现有命令行参数（包括 `--smoke-ms`、`--observer-gate`、`--context-menu`、`--ux-controls`、`--host-capabilities` 与 `--page`）及默认被动冒烟行为向后兼容，同时提供显式 opt-in 的 `--browser-shell true|false`（默认 `false`）多标签完整桌面浏览器演示模式，且仅通过公开 `cef-rs-gpui` 与 `cef-rs-core` 接口实现全部能力。
 
 #### Scenario: Legacy flags and default passive smoke remain unchanged
 - **WHEN** 既定自动化测试或下游脚本不传 `--browser-shell` 或传入 `--browser-shell false` 启动 `gpui-cef-component-demo`

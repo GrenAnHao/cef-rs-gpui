@@ -2,12 +2,12 @@
 
 > **模块归属与基线元数据**
 > - **所属 Crate / 模块**：
->   - 公共视图与仓库 SDK：`rust-cef-gpui`（[`crates/rust-cef-gpui/src/js_repository.rs`](../../crates/rust-cef-gpui/src/js_repository.rs)、[`async_ops.rs`](../../crates/rust-cef-gpui/src/async_ops.rs)、[`view.rs`](../../crates/rust-cef-gpui/src/view.rs)、[`native_view.rs`](../../crates/rust-cef-gpui/src/native_view.rs)）
->   - 契约与有界校验层：`rust-cef-core`（[`crates/rust-cef-core/src/js_bridge.rs`](../../crates/rust-cef-core/src/js_bridge.rs)、[`ports.rs`](../../crates/rust-cef-core/src/ports.rs)）
->   - 跨进程运行时与 V8 渲染桥接：`rust-cef-runtime`（[`crates/rust-cef-runtime/src/policy_native.rs`](../../crates/rust-cef-runtime/src/policy_native.rs)、[`frame_text.rs`](../../crates/rust-cef-runtime/src/frame_text.rs)、[`js_bridge_native.rs`](../../crates/rust-cef-runtime/src/js_bridge_native.rs)、[`jsb_bridge_js.rs`](../../crates/rust-cef-runtime/src/jsb_bridge_js.rs)、[`helper_app.rs`](../../crates/rust-cef-runtime/src/helper_app.rs)、[`attachment.rs`](../../crates/rust-cef-runtime/src/attachment.rs)、[`headless_cdp.rs`](../../crates/rust-cef-runtime/src/headless_cdp.rs)、[`runtime.rs`](../../crates/rust-cef-runtime/src/runtime.rs)）
-> - **进程归属**：跨 **Browser 主进程**（`JsObjectRepository`、`AsyncOpLedger`、D3D11 纹理读回、CDP 截图、CEF UI `get_source` / `get_text`）与 **`rust-cef-helper.exe` Renderer 子进程**（`HelperRenderProcessHandler`、`window.rustCef` 原生 V8 对象、`JsObjectRepository` V8 代理脚本）。
+>   - 公共视图与仓库 SDK：`cef-rs-gpui`（[`adapters/gpui/src/js_repository.rs`](../../adapters/gpui/src/js_repository.rs)、[`async_ops.rs`](../../adapters/gpui/src/async_ops.rs)、[`view.rs`](../../adapters/gpui/src/view.rs)、[`native_view.rs`](../../adapters/gpui/src/native_view.rs)）
+>   - 契约与有界校验层：`cef-rs-core`（[`crates/cef-rs-core/src/js_bridge.rs`](../../crates/cef-rs-core/src/js_bridge.rs)、[`ports.rs`](../../crates/cef-rs-core/src/ports.rs)）
+>   - 跨进程运行时与 V8 渲染桥接：`cef-rs-runtime`（[`crates/cef-rs-runtime/src/policy_native.rs`](../../crates/cef-rs-runtime/src/policy_native.rs)、[`frame_text.rs`](../../crates/cef-rs-runtime/src/frame_text.rs)、[`js_bridge_native.rs`](../../crates/cef-rs-runtime/src/js_bridge_native.rs)、[`jsb_bridge_js.rs`](../../crates/cef-rs-runtime/src/jsb_bridge_js.rs)、[`helper_app.rs`](../../crates/cef-rs-runtime/src/helper_app.rs)、[`attachment.rs`](../../crates/cef-rs-runtime/src/attachment.rs)、[`headless_cdp.rs`](../../crates/cef-rs-runtime/src/headless_cdp.rs)、[`runtime.rs`](../../crates/cef-rs-runtime/src/runtime.rs)）
+> - **进程归属**：跨 **Browser 主进程**（`JsObjectRepository`、`AsyncOpLedger`、D3D11 纹理读回、CDP 截图、CEF UI `get_source` / `get_text`）与 **`cef-rs-helper.exe` Renderer 子进程**（`HelperRenderProcessHandler`、`window.rustCef` 原生 V8 对象、`JsObjectRepository` V8 代理脚本）。
 > - **线程亲和性**：
->   - `CefBrowser` / `NativeCefBrowser` 方法在 **GPUI Window 前台线程**调用；返回的 `AsyncOpFuture<T>` 为 `Send + 'static`（其完成回调由后台 `rust-cef-gpui-async-timer` 计时线程或 CEF `TID_UI` 经 `Waker` 唤醒）。
+>   - `CefBrowser` / `NativeCefBrowser` 方法在 **GPUI Window 前台线程**调用；返回的 `AsyncOpFuture<T>` 为 `Send + 'static`（其完成回调由后台 `cef-rs-gpui-async-timer` 计时线程或 CEF `TID_UI` 经 `Waker` 唤醒）。
 >   - `FrameTextVisitor`、D3D11 staging 读回与 `TransientCdpObserver` 均在 **CEF UI 线程（`TID_UI`）** 执行，严禁在子线程释放 CEF 托管对象。
 >   - Renderer 侧 `HelperBridgeV8Handler` 与 `on_context_created` / `on_context_released` 运行在 **Renderer 主线程（`TID_RENDERER`）**。
 > - **CefSharp `156.0.15` 对照（`D:\System Dir\Downloads\CefSharp`，rev `41919703`）**：
@@ -24,10 +24,10 @@
 `cef-rs-gpui` 的 JS 桥接在架构上严格区分为三层，所有跨进程数据全部以**受限 RFC 8259 JSON** 与显式 Frame / Origin 身份核验在 Browser 与 Renderer 之间往返：
 
 1. **显式 Opt-in 门禁**：`BrowserOptions::js_bridge`（`JsBridgeConfig`）默认 `enabled: false`。未显式启用或 `allowed_origins` 为空（且未与 Runtime `TrustedContentPolicy` 交集放行）时，Renderer 不会向任何页面注入 `window.rustCef`，所有双向 `postMessage` 均被静默忽略或拒绝。
-2. **核心硬限制常量与校验器**：定义在 [`crates/rust-cef-core/src/js_bridge.rs:9-16`](../../crates/rust-cef-core/src/js_bridge.rs#L9-L16)。
+2. **核心硬限制常量与校验器**：定义在 [`crates/cef-rs-core/src/js_bridge.rs:9-16`](../../crates/cef-rs-core/src/js_bridge.rs#L9-L16)。
 3. **显式 Frame 作用域**：消除 CefSharp 中 `FocusedFrame` 与 `MainFrame` 混用带来的隐蔽缺陷。
 
-### 1.1 `JsBridgeConfig`（[`crates/rust-cef-core/src/js_bridge.rs:22-61`](../../crates/rust-cef-core/src/js_bridge.rs#L22-L61)）
+### 1.1 `JsBridgeConfig`（[`crates/cef-rs-core/src/js_bridge.rs:22-61`](../../crates/cef-rs-core/src/js_bridge.rs#L22-L61)）
 
 ```rust
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -96,13 +96,13 @@ pub enum EvalOutcome {
 > 在 CefSharp `156.0.15` 中：
 > - `WebBrowserExtensions.EvaluateScriptAsync(this IBrowser, ...)`（`WebBrowserExtensions.cs:1767`）取 `browser.MainFrame`。
 > - 但是 **`WebBrowserExtensions.GetSourceAsync(this IBrowser)`（`WebBrowserExtensions.cs:340`）与 `GetTextAsync(this IBrowser)`（`WebBrowserExtensions.cs:373`）取的是 `browser.FocusedFrame`**！当用户焦点落在子 iframe 或刚切换控件导致 `FocusedFrame` 缺失时，CefSharp 会误抓子帧源码或抛出空帧异常。
-> - `cef-rs-gpui` 在 `execute_javascript`、`evaluate_script`、`evaluate_script_async`、`get_source_async` 与 `get_text_async` 全链路强制使用显式 **`JsFrameScope`**（默认为 `MainFrame`，或显式 `FrameId(String)`），并在 CEF UI 线程通过 `resolve_verified_frame`（[`js_bridge_native.rs:229-261`](../../crates/rust-cef-runtime/src/js_bridge_native.rs#L229-L261)）核验 `frame.is_valid()`、归属 `native.is_same(frame.browser())` 与真实 `frame.identifier()` 匹配，同时通过 `frame_origin_allowed` 校验框架当前 Origin。
+> - `cef-rs-gpui` 在 `execute_javascript`、`evaluate_script`、`evaluate_script_async`、`get_source_async` 与 `get_text_async` 全链路强制使用显式 **`JsFrameScope`**（默认为 `MainFrame`，或显式 `FrameId(String)`），并在 CEF UI 线程通过 `resolve_verified_frame`（[`js_bridge_native.rs:229-261`](../../crates/cef-rs-runtime/src/js_bridge_native.rs#L229-L261)）核验 `frame.is_valid()`、归属 `native.is_same(frame.browser())` 与真实 `frame.identifier()` 匹配，同时通过 `frame_origin_allowed` 校验框架当前 Origin。
 
 ---
 
 ## 2. 渲染进程原生 V8 桥接：`window.rustCef` 与脚本执行
 
-### 2.1 `window.rustCef` 冻结桥接（[`helper_app.rs:458-534`](../../crates/rust-cef-runtime/src/helper_app.rs#L458-L534)、[`jsb_bridge_js.rs:26-34`](../../crates/rust-cef-runtime/src/jsb_bridge_js.rs#L26-L34)）
+### 2.1 `window.rustCef` 冻结桥接（[`helper_app.rs:458-534`](../../crates/cef-rs-runtime/src/helper_app.rs#L458-L534)、[`jsb_bridge_js.rs:26-34`](../../crates/cef-rs-runtime/src/jsb_bridge_js.rs#L26-L34)）
 
 在 `HelperRenderProcessHandler::on_context_created`（`TID_RENDERER`）期间，当且仅当该 Browser 启用了 `js_bridge`、Frame 满足主框架/子框架策略（`allow_subframes`）且其 URL Origin 在白名单中：
 1. 在 `globalThis` 上注入只读且不可删除（`V8_PROPERTY_ATTRIBUTE_READONLY | V8_PROPERTY_ATTRIBUTE_DONTDELETE`）的 `rustCef` 对象，挂载两个原生 `V8Handler` 函数：`postMessage` 和 `onMessage`。
@@ -111,7 +111,7 @@ pub enum EvalOutcome {
    - `window.rustCef.postMessage(payload)`：接受 1 个参数（已序列化的合法 JSON 字符串或普通 JS 值，函数/Promise/ArrayBuffer 等非 JSON 类型抛 JS 异常），验证体积与深度（≤`max_bytes` 且 ≤32 层）后通过 `frame.send_process_message(ProcessId::BROWSER, MSG_POST_MESSAGE)` 发往 Browser 主进程，最终进入 `take_js_events()` 并触发 `set_on_js_message(origin, payload_json)`。
    - `window.rustCef.onMessage(fn)`：注册监听宿主 `post_js_message` 的回调函数。每个 Browser 最多允许注册 `MAX_V8_LISTENERS_PER_BROWSER = 64` 个监听器；当 V8 上下文销毁触发 `on_context_released` 时，`release_context_listeners` 自动移除并释放属于该上下文的 `(V8Context, V8Value)` 句柄（`helper_app.rs:176-190`）。
 
-### 2.2 渲染器端 `v8_to_serde` 序列化规则（[`helper_app.rs:945-1020`](../../crates/rust-cef-runtime/src/helper_app.rs#L945-L1020)）
+### 2.2 渲染器端 `v8_to_serde` 序列化规则（[`helper_app.rs:945-1020`](../../crates/cef-rs-runtime/src/helper_app.rs#L945-L1020)）
 
 当宿主调用 `evaluate_script` / `evaluate_script_async` 时，Renderer 在目标 Frame 的 `V8Context` 内通过 `ctx.eval` 求值，并按以下规则将 `V8Value` 序列化为受限 JSON：
 
@@ -138,9 +138,9 @@ pub enum EvalOutcome {
 
 ## 3. `JsObjectRepository` 对象仓库与 RPC 协议
 
-[`crates/rust-cef-gpui/src/js_repository.rs`](../../crates/rust-cef-gpui/src/js_repository.rs) 以零外部依赖实现了与 CefSharp `IJavascriptObjectRepository` 对齐的宿主对象注册、按需懒解析（`ResolveObject`）、`BindObjectAsync`、`DeleteBoundObject`、缓存管理、`Date` 双向封送、`JsCallbackHandle` 远程回调和 `PostMessage` 路由。
+[`adapters/gpui/src/js_repository.rs`](../../adapters/gpui/src/js_repository.rs) 以零外部依赖实现了与 CefSharp `IJavascriptObjectRepository` 对齐的宿主对象注册、按需懒解析（`ResolveObject`）、`BindObjectAsync`、`DeleteBoundObject`、缓存管理、`Date` 双向封送、`JsCallbackHandle` 远程回调和 `PostMessage` 路由。
 
-### 3.1 渲染器全局 API 与挂载形式（[`jsb_bridge_js.rs:682-737`](../../crates/rust-cef-runtime/src/jsb_bridge_js.rs#L682-L737)）
+### 3.1 渲染器全局 API 与挂载形式（[`jsb_bridge_js.rs:682-737`](../../crates/cef-rs-runtime/src/jsb_bridge_js.rs#L682-L737)）
 
 当 `JsRepositorySettings::enabled == true`（默认开启）时，引导脚本根据 `global_object_name` 与 `method_style` 在 `globalThis` 上挂载冻结 API 对象：
 - 未指定 `global_object_name`（默认）：同时挂载 `globalThis['cef-rs-gpui']`、`globalThis.CefRsGpui` 与 `globalThis.cefRsGpui`，同时暴露 camelCase 与 PascalCase 方法：
@@ -182,14 +182,14 @@ pub struct JsBindingOptions {
 }
 ```
 
-#### `JsRepositorySettings`、`JsRepositoryMethodStyle`、`JsRepositoryObjectDescriptor`、`JsRepositoryPropertyDescriptor`（[`policy_native.rs:24-164`](../../crates/rust-cef-runtime/src/policy_native.rs#L24-L164)）
+#### `JsRepositorySettings`、`JsRepositoryMethodStyle`、`JsRepositoryObjectDescriptor`、`JsRepositoryPropertyDescriptor`（[`policy_native.rs:24-164`](../../crates/cef-rs-runtime/src/policy_native.rs#L24-L164)）
 
 | 类型 / 常量 | 定义与限制 | 说明 |
 | --- | --- | --- |
 | `JsRepositoryMethodStyle` | `AutoByGlobalName`（默认）\| `CamelCase` \| `PascalCase` | 控制全局仓库 API 对象上的方法名大小写 |
 | `JsRepositoryPropertyDescriptor` | `{ name: String, value_json: String, readonly: bool }` | 导出到 Renderer 的初始属性描述符 |
 | `JsRepositoryObjectDescriptor` | `{ name: String, is_async: bool, methods: Vec<String>, properties: Vec<JsRepositoryPropertyDescriptor>, sub_objects: Vec<JsRepositoryObjectDescriptor> }` | 预注册对象树节点 |
-| `JsRepositorySettings` | `{ enabled: bool, global_object_name: Option<String>, method_style: JsRepositoryMethodStyle, legacy_binding_enabled: bool, objects: Vec<JsRepositoryObjectDescriptor> }` | 传入 [`Runtime::set_js_repository_settings`](../../crates/rust-cef-runtime/src/runtime.rs#L1170-L1175) 的运行时白名单配置 |
+| `JsRepositorySettings` | `{ enabled: bool, global_object_name: Option<String>, method_style: JsRepositoryMethodStyle, legacy_binding_enabled: bool, objects: Vec<JsRepositoryObjectDescriptor> }` | 传入 [`Runtime::set_js_repository_settings`](../../crates/cef-rs-runtime/src/runtime.rs#L1170-L1175) 的运行时白名单配置 |
 | 校验常量与禁止名 | `MAX_JS_REPOSITORY_GLOBAL_NAME_BYTES = 128`<br>`MAX_JS_REPOSITORY_OBJECTS = 64`<br>`MAX_JS_REPOSITORY_METHODS_PER_OBJECT = 256`<br>`MAX_JS_REPOSITORY_PROPERTIES_PER_OBJECT = 128`<br>`MAX_JS_REPOSITORY_DEPTH = 4` | 名称首字符必须为 ASCII 字母或 `_`，禁止 `"__proto__"`、`"constructor"`、`"prototype"`；校验失败返回 `EngineError::InvalidRequest` |
 
 ### 3.3 对象模型、值封送与回调句柄
@@ -292,7 +292,7 @@ pub enum JsValue {
 
 ## 4. 异步 Future API 与屏幕截图（`async_ops`）
 
-[`crates/rust-cef-gpui/src/async_ops.rs`](../../crates/rust-cef-gpui/src/async_ops.rs) 基于标准库 `Mutex`、`Condvar` 与全局单一计时器线程 `rust-cef-gpui-async-timer`（`TimerWheel`），提供完全零第三方 async 运行时依赖的 `Future` 抽象与有界账本。
+[`adapters/gpui/src/async_ops.rs`](../../adapters/gpui/src/async_ops.rs) 基于标准库 `Mutex`、`Condvar` 与全局单一计时器线程 `cef-rs-gpui-async-timer`（`TimerWheel`），提供完全零第三方 async 运行时依赖的 `Future` 抽象与有界账本。
 
 ### 4.1 常量、超时与排队边界
 
@@ -387,7 +387,7 @@ pub struct ScreenshotBgra {
   - `pub fn decode_png_to_bgra(png: &[u8]) -> Result<ScreenshotBgra, AsyncOpError>`
   - `pub fn decode_base64(input: &str) -> Result<Vec<u8>, AsyncOpError>`
   - `pub fn extract_cdp_screenshot_png(result_json: &str) -> Result<Vec<u8>, AsyncOpError>`
-- **`RuntimeBrowserBridge`**（[`crates/rust-cef-runtime/src/attachment.rs:143-279`](../../crates/rust-cef-runtime/src/attachment.rs#L143-L279)）：由 `BrowserAttachment::runtime_bridge()` 暴露的纯数据非拥有桥接句柄，包含 `browser(&self) -> BrowserId`、`request_frame_text`、`readback_shared_texture`、`start_cdp_screenshot`、`detach_cdp_screenshot`。
+- **`RuntimeBrowserBridge`**（[`crates/cef-rs-runtime/src/attachment.rs:143-279`](../../crates/cef-rs-runtime/src/attachment.rs#L143-L279)）：由 `BrowserAttachment::runtime_bridge()` 暴露的纯数据非拥有桥接句柄，包含 `browser(&self) -> BrowserId`、`request_frame_text`、`readback_shared_texture`、`start_cdp_screenshot`、`detach_cdp_screenshot`。
 
 ---
 
@@ -396,7 +396,7 @@ pub struct ScreenshotBgra {
 ### 5.1 示例 1：`JsObjectRepository` 懒解析、回调调用与上下文清理
 
 ```rust,no_run
-use rust_cef_gpui::{
+use cef_rs_gpui::{
     BoundObject, CallbackReplyKind, CefBrowser, JsBindingOptions, JsBindingSettings,
     JsInvocationOutcome, JsNameConverter, JsObjectRepository, JsValue, Runtime,
     contracts::{BrowserConfig, BrowserOptions, RenderPreference, Viewport},
@@ -496,7 +496,7 @@ fn wire_repository_ipc(
 ```rust,no_run
 use std::time::Duration;
 
-use rust_cef_gpui::{
+use cef_rs_gpui::{
     AsyncOpError, CefBrowser, NativeCefBrowser,
     contracts::{BrowserConfig, BrowserOptions, BrowserSurfaceMode, NativeChildHwndConfig, PixelRect, RenderPreference, Viewport},
     js_bridge::JsFrameScope,

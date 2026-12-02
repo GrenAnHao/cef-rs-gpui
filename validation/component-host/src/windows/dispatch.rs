@@ -21,13 +21,13 @@
 
 use std::num::NonZeroUsize;
 
-use gpui::{WeakEntity, point};
-use rust_cef_gpui::{
+use cef_rs_gpui::{
     CefBrowser, CompositionError, DispatchReport, UiComposition,
     contracts::{BrowserConfig, BrowserId, ProfileConfig, ProfileHandle, SessionState},
     ports::{BrowserCommand, BrowserHandle},
     runtime::ProfileState,
 };
+use gpui::{WeakEntity, point};
 
 use super::*;
 
@@ -299,10 +299,10 @@ fn report_json(label: &str, stage: i32, report: &DispatchReport, routes: usize) 
                     .iter()
                     .map(|failure| {
                         let (kind, message) = match &failure.kind {
-                            rust_cef_gpui::DispatchFailureKind::Access { message } => {
+                            cef_rs_gpui::DispatchFailureKind::Access { message } => {
                                 ("Access", message.clone())
                             }
-                            rust_cef_gpui::DispatchFailureKind::View(error) => {
+                            cef_rs_gpui::DispatchFailureKind::View(error) => {
                                 ("View", error.to_string())
                             }
                         };
@@ -696,7 +696,7 @@ pub(super) async fn body(
         host.detached = false;
         host.secondary_detached = false;
         cx.notify();
-        Ok::<_, rust_cef_gpui::ViewError>((a, b))
+        Ok::<_, cef_rs_gpui::ViewError>((a, b))
     })?
     .map_err(|error| format!("view construction: {error:?}"))?;
 
@@ -859,7 +859,7 @@ pub(super) async fn body(
         .filter(|failure| {
             matches!(
                 failure.kind,
-                rust_cef_gpui::DispatchFailureKind::Access { .. }
+                cef_rs_gpui::DispatchFailureKind::Access { .. }
             )
         })
         .count();
@@ -1164,7 +1164,7 @@ pub(super) async fn body(
         host.detached = true;
         cx.notify();
         released?;
-        Ok::<_, rust_cef_gpui::ViewError>(a_entity.read(cx).diagnostics())
+        Ok::<_, cef_rs_gpui::ViewError>(a_entity.read(cx).diagnostics())
     })?
     .map_err(|error| format!("release A: {error:?}"))?;
     if !released_ok(&a_released) {
@@ -1307,7 +1307,7 @@ pub(super) async fn body(
         host.secondary_detached = true;
         cx.notify();
         released?;
-        Ok::<_, rust_cef_gpui::ViewError>(b_entity.read(cx).diagnostics())
+        Ok::<_, cef_rs_gpui::ViewError>(b_entity.read(cx).diagnostics())
     })?
     .map_err(|error| format!("release B: {error:?}"))?;
     if !released_ok(&b_released) {

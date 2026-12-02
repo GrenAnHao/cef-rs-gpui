@@ -71,7 +71,7 @@ try {
     $env:CEF_PATH = $cef
     $env:CARGO_TARGET_DIR = $targetDir
     if ($Legacy) {
-        Invoke-Checked 'cargo' ($buildArgs + @('-p','gpui-cef-poc','--no-default-features','--features','legacy-demo','--bin','gpui-cef-poc'))
+        Invoke-Checked 'cargo' ($buildArgs + @('-p','cef-rs-gpui-examples','--no-default-features','--features','legacy-demo','--bin','gpui-cef-poc'))
         $bundle = Resolve-BundleDir $profile
         New-Item -ItemType Directory -Force -Path $bundle | Out-Null
         Copy-Item (Join-Path $targetDir "$PocTarget\$profile\gpui-cef-poc.exe") $bundle -Force
@@ -84,9 +84,9 @@ try {
     $session = Join-Path $base ([guid]::NewGuid().ToString('N'))
     New-Item -ItemType Directory -Path $session -ErrorAction Stop | Out-Null
     Write-Host "Staging session: $session"
-    $demo = Build-ComponentArtifact 'gpui-cef-poc' 'gpui-cef-component-demo' $buildArgs (Join-Path $session 'demo-build.log')
+    $demo = Build-ComponentArtifact 'cef-rs-gpui-examples' 'gpui-cef-component-demo' $buildArgs (Join-Path $session 'demo-build.log')
     $demoHash = (Get-FileHash -LiteralPath $demo).Hash
-    $helper = Build-ComponentArtifact 'rust-cef-helper' 'rust-cef-helper' $buildArgs (Join-Path $session 'helper-build.log')
+    $helper = Build-ComponentArtifact 'cef-rs-helper' 'cef-rs-helper' $buildArgs (Join-Path $session 'helper-build.log')
     $helperHash = (Get-FileHash -LiteralPath $helper).Hash
     $bundle = Join-Path $session (([string][char]0x53d1) + [char]0x884c + " component bundle $profile")
     $packed = & (Join-Path $PSScriptRoot 'package-component.ps1') -HostExecutable $demo -HelperExecutable $helper -CefPath $cef -OutputDirectory $bundle -HostBuildVersion "root-public-demo-$profile"

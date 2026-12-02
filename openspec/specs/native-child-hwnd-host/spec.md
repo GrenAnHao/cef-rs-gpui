@@ -42,7 +42,7 @@
 - **THEN** 原生页面严格执行同一来源与可插拔宿主策略；关闭完成后 `IsWindow(browser_hwnd)` 为假、无悬空父窗口引用、关闭屏障归零后执行唯一一次 `cef_shutdown` 且无孤儿子进程残留
 
 ### Requirement: Thin GPUI layout slot adapter and Win32 airspace disclosure
-`rust-cef-gpui` SHALL 提供显式绑定父 GPUI 窗口的 `NativeCefBrowser` 布局槽适配器以自动按缩放率换算与同步子 `HWND` 矩形与可见性；示例宿主 `gpui-cef-component-demo` SHALL 支持向后兼容的 `--host-mode osr|native-hwnd` 参数，且文档 MUST 明确披露 Win32 子 `HWND` airspace 叠层限制。
+`cef-rs-gpui` SHALL 提供显式绑定父 GPUI 窗口的 `NativeCefBrowser` 布局槽适配器以自动按缩放率换算与同步子 `HWND` 矩形与可见性；示例宿主 `gpui-cef-component-demo` SHALL 支持向后兼容的 `--host-mode osr|native-hwnd` 参数，且文档 MUST 明确披露 Win32 子 `HWND` airspace 叠层限制。
 
 #### Scenario: GPUI NativeCefBrowser slot and demo opt-in mode
 - **WHEN** 宿主在 GPUI 窗口或 `--browser-shell true` 多标签页下以 `--host-mode native-hwnd` 嵌入 `NativeCefBrowser` 并切换标签页或调整窗口布局

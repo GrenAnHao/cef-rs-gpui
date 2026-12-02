@@ -1,6 +1,6 @@
 # `cef-rs-gpui` API 参考总索引
 
-> **适用版本**：`cef-rs-gpui` `v0.2.0`（Windows x64 MSVC，Rust Edition 2024）
+> **适用版本**：`cef-rs-gpui` 现行工作区（`crates/cef-rs-*` 与 `adapters/gpui` 均为 `0.1.0`、`publish = false`；`examples/gpui-demo` 为 `0.2.0`；Windows x64 MSVC，Rust Edition 2024）
 > **CEF 基线**：`156.0.31+ge603d97+chromium-156.0.8078.100` / [`cef-rs`](https://github.com/tauri-apps/cef-rs/tree/7b6bf84e76e919790bd61df077e29dc4132eb5e2) `156.7.0+156.0.31`（锁定提交 `7b6bf84e76e919790bd61df077e29dc4132eb5e2`）
 > **GPUI 基线**：`gpui-pre =0.3.12` / `gpui-pre-platform =0.3.12`（含 [`patches/gpui-pre`](../../patches/gpui-pre) 与 [`patches/gpui-pre-windows`](../../patches/gpui-pre-windows)）
 > **行为参照**：上游 **CefSharp `156.0.15`**（本地源码模板 `D:\System Dir\Downloads\CefSharp`，HEAD `41919703`）与 CEF CAPI 头文件（`.cef/156.0.31_windows_x86_64/include/`）
@@ -12,42 +12,59 @@
 ## 1. Crate 分层架构与 Re-export 拓扑
 
 ```text
-  Host Applications (src/cef_example · src/component_demo · examples/bing_cn)
+  Host Applications (examples/gpui-demo: src/cef_example · src/component_demo · examples/bing_cn.rs)
         │
         ▼
-  crates/rust-cef-gpui          GPUI 视图适配器 (CefBrowser · NativeCefBrowser · JsObjectRepository · AsyncOps · UiComposition)
-        ├──▶ crates/rust-cef-ui       UI 框架无关管线 (SurfacePipeline · NativeSlotController · InputLane · dispatcher)
-        └──▶ crates/rust-cef-runtime  CEF 156.0.31 原生宿主 (Runtime · D3D11/CPU 采集 · 策略 · HostCapabilities · Find/Source · Win32 菜单)
+  adapters/gpui (cef-rs-gpui)   GPUI 视图适配器 (CefBrowser · NativeCefBrowser · JsObjectRepository · AsyncOps · UiComposition)
+        │
+        │   crates/cef-rs-component   UI 框架无关通用门面 (重导出 core / runtime / ui，零 GPUI 依赖)
+        │         ├──▶ crates/cef-rs-ui
+        │         ├──▶ crates/cef-rs-runtime
+        │         └──▶ crates/cef-rs-core
+        │
+        ├──▶ crates/cef-rs-ui       UI 框架无关管线 (SurfacePipeline · NativeSlotController · InputLane · dispatcher)
+        └──▶ crates/cef-rs-runtime  CEF 156.0.31 原生宿主 (Runtime · D3D11/CPU 采集 · 策略 · HostCapabilities · Find/Source · Win32 菜单)
                   ▲                         ▲
-                  │                         └── crates/rust-cef-helper (独立零 GPUI 子进程 + PerMonitorV2 清单)
+                  │                         └── crates/cef-rs-helper (独立零 GPUI 子进程 cef-rs-helper.exe + PerMonitorV2 清单)
                   ▼
-  crates/rust-cef-core          纯 std 契约、状态机、256 MiB 帧预算邮箱、有界账本与核心端口 trait
+  crates/cef-rs-core          纯 std 契约、状态机、256 MiB 帧预算邮箱、有界账本与核心端口 trait
 ```
 
-### 1.1 `rust_cef_gpui` 根重导出 vs 子模块 vs 下层 Crate 边界
+### 1.1 `cef_rs_component` 通用门面（零 UI 框架依赖）
 
-外部 GPUI 宿主通常引入 `rust-cef-gpui`，但部分核心契约与底层部署/路径模块保留在子模块或 `rust-cef-runtime` / `rust-cef-core` 中：
+对于非 GPUI 宿主或新 UI 工具包适配器（例如下一步规划中的 Rune 适配器 `cef-rs-rune`，当前尚未落地），可直接依赖 [`crates/cef-rs-component`](../../crates/cef-rs-component/src/lib.rs)（`publish = false`，零 `gpui` / `gpui-pre` / `gpui-component` / `cef-rs-gpui` 依赖）：
 
-- **`rust_cef_gpui` 根模块直接导出**（[`crates/rust-cef-gpui/src/lib.rs`](../../crates/rust-cef-gpui/src/lib.rs)）：
+- **三层命名空间重导出**：`cef_rs_component::core`（`cef_rs_core`）、`cef_rs_component::runtime`（`cef_rs_runtime`）、`cef_rs_component::ui`（`cef_rs_ui`），用于消歧三层之间的同名模块（如 `accessibility`、`input`、`outbound_drag`、`profiles`、`runtime`、`url_request`）。
+- **无冲突顶层直出**：
+  - UI 无关管线（源自 `cef_rs_ui`）：`binding`、`dispatcher`、`file_drag`、`find_inbox`、`ime_geometry`、`input`、`native_slot`、`outbound_drag`、`source_inbox`、`surface` 及核心类型（`SurfacePipeline`、`SurfaceTarget`、`NativeSlotController`、`InputLane`、`UiWakeSender` / `UiWakeReceiver`、`WindowToken`、`PaintStamp` 等）；
+  - 纯 `std` 契约模块（源自 `cef_rs_core`）：`contracts`、`cursor`、`custom_schemes`、`file_drop`、`find`、`frame_budget`、`frame_layout`、`frame_store`、`host_capabilities`、`ime`、`inbound_drag`、`js_bridge`、`keymap`、`mailbox`、`menu`、`menu_context`、`menu_lease`、`menu_model`、`menu_requests`、`ports`、`print`、`resize_recovery`、`session`、`source_view`；
+  - 跨平台与 Windows x64 运行时（源自 `cef_rs_runtime`）：`app`、`client`、`deployment`、`executor`、`policy`、`registry`、`subprocess`，以及 `#[cfg(all(target_os = "windows", target_arch = "x86_64"))]` 下的 `Runtime`、`RuntimeServices`、`BrowserAttachment`、`RuntimeBrowserBridge`、`ShutdownStatus`、`ShutdownTicket`、`StartError`、`attachment`、`frame_text`、`headless_cdp`、`pdf_export`、`profile_cookies`、`profile_paths`、`win32_menu` 与全部票据/诊断类型；
+  - 可选测试转发特性：`validation`（转发 `cef_rs_ui::test_support`）。
+
+### 1.2 `cef_rs_gpui` 根重导出 vs 子模块 vs 下层 Crate 边界
+
+外部 GPUI 宿主通常引入 `cef-rs-gpui`（[`adapters/gpui`](../../adapters/gpui)），但部分核心契约与底层部署/路径模块保留在子模块或 `cef-rs-runtime` / `cef-rs-core` 中：
+
+- **`cef_rs_gpui` 根模块直接导出**（[`adapters/gpui/src/lib.rs`](../../adapters/gpui/src/lib.rs)）：
   - 核心入口与视图：`Runtime`、`RuntimeServices`、`BrowserAttachment`、`AttachmentError`、`CefBrowser`、`NativeCefBrowser`、`UiComposition`、`CompositionError`、`ViewError`、`recommended_windowless_frame_rate`、`window_hwnd`、`cursor_style_for`
   - 统一逐视图事件载荷（`pub use events::*;`）：`BeforeUnloadRequestId`、`LoadingStateChange`、`LoadStartInfo`、`LoadEndInfo`、`LoadErrorInfo`、`NavigationRequestEvent`、`ConsoleMessageInfo`、`BeforeUnloadInfo`、`RendererTerminatedInfo`、`AutoResizeInfo`、`MediaAccessInfo`、`FrameAttachedInfo`、`FrameDetachedInfo`、`MainFrameChangedInfo`、`V8ContextLifecycleInfo`
   - JS 对象仓储与异步操作：`JsObjectRepository`、`BoundObject`、`BoundProperty`、`JsBindingSettings`、`JsBindingOptions`、`JsNameConverter`、`JsValue`、`JsDate`、`JsCallbackHandle`、`JsCallContext`、`JsInvocationOutcome`、`JsInvocationToken`、`PostMessageEvent`、`JsonVal`、`JsonParser`、`parse_json`、`AsyncOpError`、`AsyncOpFuture`、`MappedAsyncOpFuture`、`AsyncOpLedger`、`InitialLoadResult`、`ScreenshotBgra`、`DEFAULT_ASYNC_OP_TIMEOUT`
   - UI 服务与诊断：`FindServices`、`FindUiError`、`FindUiStatus`、`FindUiUpdate`、`SourceViewServices`、`SourceUiError`、`SourceUiStatus`、`SourceViewOptions`、`ContextMenuServices`、`MenuServiceError`、`DefaultMenuPresenter`、`MenuPresenterFailure`、`NativeKeyboardServices`、`NativeKeyboardError`、`NativeTouchServices`、`NativeTouchError`、`NativeDropTargetServices`、`NativeDropTargetError`、`NativeImeDiagnostics`、`NativeImeFailure`、`InputDiagnostics`、`InputCallbackDiagnostics`、`ViewDiagnostics`、`NativeViewDiagnostics`、`PopupDiagnostics`、`ZoomGateStats`、`CdpDiagnostics`、`FindDiagnostics`、`SpellingConfig`、`SpellingFailure`、`SpellingStatus`、`UrlRequestTicket`、`UrlRequestState`、`PdfExportTicket`、`PdfExportStatus`、`CookieVisitTicket`、`CookieMutationTicket`、`ProfileActionTicket`、`win32_menu`
-- **通过 `rust_cef_gpui::<submodule>::*` 导入**：
-  - `rust_cef_gpui::ports::*`：**`EngineError`**（须通过 `rust_cef_gpui::ports::EngineError` 导入，根模块不直接导出）、`BrowserCommand`、`BrowserEvent`、`BrowserHandle`、`BrowserControl`、`CloseMode`、`CloseTicket`、`CloseResult`、`PolicyAction`、`FrameSource`、`FrameSink`、`BrowserEventSink`、`UiDispatcher`、`SHARED_TEXTURE_SLOT_COUNT`、`EXT_EVENT_*`
-  - `rust_cef_gpui::contracts::*`：`RuntimeConfig`、`RuntimeSettings`、`BrowserConfig`、`BrowserOptions`、`BrowserSurfaceMode`、`NativeChildHwndConfig`、`PixelRect`、`TrustedContentPolicy`、`ShortcutFilter`、`BrowserId`、`ProfileHandle`、`RuntimeGeneration`、`ThreadMode`、`RenderPreference`、`RuntimeState`、`SessionState`、`ConsoleSeverity`、`CefFeatureState`、`ConfigError`、`CreateError`
-  - `rust_cef_gpui::runtime::*`：`StartError`、`BrowserCreateError`、`ShutdownStatus`、`ShutdownError`、`ShutdownTicket`、`ShutdownCompletion`、`RuntimeDiagnostics`、`CaptureDiagnostics`、`FrameRecoveryDiagnostics`、`FrameBudgetStats`、`ProfileState`、`ProfileError`、`ProfileCreateError`、`CookieFlushStatus`、`CookieFlushTicket`
-  - `rust_cef_gpui::async_ops::{MAX_PENDING_ASYNC_OPS, MAX_PENDING_SCREENSHOTS, CEF_ERR_ABORTED}`（上述 3 项常量未重导出至 `rust_cef_gpui` 根，须从 `rust_cef_gpui::async_ops::*` 导入）
-  - `rust_cef_gpui::{host_capabilities, js_bridge, find, source, url_request_contracts, outbound_drag_contracts, print, custom_schemes, ime, cursor, file_drop, inbound_drag, accessibility_contracts, binding, surface, native_slot, input, dispatcher, menu, print_confirmation}`
-    - 注意核心源视图契约模块 `rust_cef_core::source_view` 在 `rust_cef_gpui` 中别名为 **`rust_cef_gpui::source`**，以区分 GPUI 窗口服务 `rust_cef_gpui::source_view`。
-- **需从 `rust_cef_runtime` / `rust_cef_ui` / `rust_cef_core` 直接导入（未透出至 `rust_cef_gpui` 根）**：
-  - `rust_cef_runtime::deployment::{validate_files, DeploymentError, DeploymentManifest, ValidatedRuntimeFiles}`（亦可经 `rust_cef_ui::deployment` 访问）
-  - `rust_cef_runtime::profile_paths::StoragePathError`
-  - `rust_cef_runtime::policy::PolicyConfigError`（亦可经 `rust_cef_ui::policy` 访问）
-  - `rust_cef_runtime::SourceViewDiagnostics`（亦可经 `rust_cef_ui::SourceViewDiagnostics` 访问）
-  - `rust_cef_runtime::subprocess::{dispatch_subprocess, SubprocessError}`
-  - `rust_cef_runtime::{FrameTextError, FrameTextKind, DEFAULT_FRAME_TEXT_MAX_BYTES, MAX_FRAME_TEXT_BYTES}`
-  - `rust_cef_core::frame_budget::{FrameError, DEFAULT_CPU_FRAME_BUDGET}`
+- **通过 `cef_rs_gpui::<submodule>::*` 导入**：
+  - `cef_rs_gpui::ports::*`：**`EngineError`**（须通过 `cef_rs_gpui::ports::EngineError` 导入，根模块不直接导出）、`BrowserCommand`、`BrowserEvent`、`BrowserHandle`、`BrowserControl`、`CloseMode`、`CloseTicket`、`CloseResult`、`PolicyAction`、`FrameSource`、`FrameSink`、`BrowserEventSink`、`UiDispatcher`、`SHARED_TEXTURE_SLOT_COUNT`、`EXT_EVENT_*`
+  - `cef_rs_gpui::contracts::*`：`RuntimeConfig`、`RuntimeSettings`、`BrowserConfig`、`BrowserOptions`、`BrowserSurfaceMode`、`NativeChildHwndConfig`、`PixelRect`、`TrustedContentPolicy`、`ShortcutFilter`、`BrowserId`、`ProfileHandle`、`RuntimeGeneration`、`ThreadMode`、`RenderPreference`、`RuntimeState`、`SessionState`、`ConsoleSeverity`、`CefFeatureState`、`ConfigError`、`CreateError`
+  - `cef_rs_gpui::runtime::*`：`StartError`、`BrowserCreateError`、`ShutdownStatus`、`ShutdownError`、`ShutdownTicket`、`ShutdownCompletion`、`RuntimeDiagnostics`、`CaptureDiagnostics`、`FrameRecoveryDiagnostics`、`FrameBudgetStats`、`ProfileState`、`ProfileError`、`ProfileCreateError`、`CookieFlushStatus`、`CookieFlushTicket`
+  - `cef_rs_gpui::async_ops::{MAX_PENDING_ASYNC_OPS, MAX_PENDING_SCREENSHOTS, CEF_ERR_ABORTED}`（上述 3 项常量未重导出至 `cef_rs_gpui` 根，须从 `cef_rs_gpui::async_ops::*` 导入）
+  - `cef_rs_gpui::{host_capabilities, js_bridge, find, source, url_request_contracts, outbound_drag_contracts, print, custom_schemes, ime, cursor, file_drop, inbound_drag, accessibility_contracts, binding, surface, native_slot, input, dispatcher, menu, print_confirmation}`
+    - 注意核心源视图契约模块 `cef_rs_core::source_view` 在 `cef_rs_gpui` 中别名为 **`cef_rs_gpui::source`**，以区分 GPUI 窗口服务 `cef_rs_gpui::source_view`。
+- **需从 `cef_rs_runtime` / `cef_rs_ui` / `cef_rs_core`（或 `cef_rs_component`）直接导入（未透出至 `cef_rs_gpui` 根）**：
+  - `cef_rs_runtime::deployment::{validate_files, DeploymentError, DeploymentManifest, ValidatedRuntimeFiles}`（亦可经 `cef_rs_ui::deployment` / `cef_rs_component::deployment` 访问）
+  - `cef_rs_runtime::profile_paths::StoragePathError`
+  - `cef_rs_runtime::policy::PolicyConfigError`（亦可经 `cef_rs_ui::policy` / `cef_rs_component::policy` 访问）
+  - `cef_rs_runtime::SourceViewDiagnostics`（亦可经 `cef_rs_ui::SourceViewDiagnostics` / `cef_rs_component::SourceViewDiagnostics` 访问）
+  - `cef_rs_runtime::subprocess::{dispatch_subprocess, SubprocessError}`
+  - `cef_rs_runtime::{FrameTextError, FrameTextKind, DEFAULT_FRAME_TEXT_MAX_BYTES, MAX_FRAME_TEXT_BYTES}`
+  - `cef_rs_core::frame_budget::{FrameError, DEFAULT_CPU_FRAME_BUDGET}`
 
 ---
 
@@ -55,8 +72,8 @@
 
 | 章节 | 文件 | 适用任务与核心覆盖内容 |
 | --- | --- | --- |
-| **第 1 章** | [API 参考总索引](README.md) | 架构分层、Re-export 拓扑、CefSharp → Rust → CEF 156 映射总表、版本实证差异汇总 |
-| **第 2 章** | [Runtime 与生命周期](runtime-and-lifecycle.md) | `validate_files` 预检、`Runtime::start`（含 `ProcessExitRequired`）、`Integrated` / `Threaded` 调度、`ProfileCatalog` / `create_profile` / `flush_profile_cookies`、`create_browser` / `attach_browser`、两阶段关闭屏障（`request_shutdown` / `poll_shutdown` / `finish_shutdown`）与 `rust-cef-helper` |
+| **第 1 章** | [API 参考总索引](README.md) | 架构分层、`cef-rs-component` 通用门面与 Re-export 拓扑、CefSharp → Rust → CEF 156 映射总表、版本实证差异汇总 |
+| **第 2 章** | [Runtime 与生命周期](runtime-and-lifecycle.md) | `validate_files` 预检、`Runtime::start`（含 `ProcessExitRequired`）、`Integrated` / `Threaded` 调度、`ProfileCatalog` / `create_profile` / `flush_profile_cookies`、`create_browser` / `attach_browser`、两阶段关闭屏障（`request_shutdown` / `poll_shutdown` / `finish_shutdown`）与 `cef-rs-helper` |
 | **第 3 章** | [浏览器视图与渲染表面](browser-views.md) | `CefBrowser`（D3D11 4 槽零拷贝 OSR + 软件回退 + GPU `Angle`/`Opacity`/采样模式 + `ZoomGate`）、`NativeCefBrowser`（Alloy `SetAsChild` + Airspace + `DoClose -> 1`）、`UiComposition`、`SurfacePipeline` / `SurfaceTarget`、`NativeSlotController`、`FrameMailbox` / `FrameBudget`（256 MiB）与 `ResizeRecovery`（100ms / 8 次） |
 | **第 4 章** | [事件与回调系统](events-and-callbacks.md) | `CefBrowser` 与 `NativeCefBrowser` 共享的逐视图只读查询、控制命令、策略滤镜与 `set_on_*` 回调、`ViewEventCallback<V, T>` 重入保护（`take_with_epoch` / `restore_if_unchanged`）、`BeforeUnload` 两阶段协议、`BrowserHandle` 通道与 `EXT_EVENT_*` 扩展掩码 |
 | **第 5 章** | [JS 桥接、对象仓储与异步操作](js-bridge-and-async.md) | `window.rustCef` 冻结桥接（256 KiB / 32 层深度）、`JsObjectRepository`（`BindObjectAsync` / `PostMessage` / `JsDate` / `JsCallbackHandle` / 延迟 RPC / 内置 RFC-8259 JSON）、`evaluate_script_async`、`get_source_async`、`get_text_async`、`wait_for_initial_load_async`、`capture_screenshot_bgra`、`capture_screenshot_png` 与 `AsyncOpFuture` |
@@ -70,14 +87,14 @@
 
 | CefSharp 命名空间 / 类型（`file:line`） | `cef-rs-gpui` Rust 类型 / 接口 | CEF `156.0.31` 头文件（`.cef/156.0.31_windows_x86_64/include/`） | 所在章节 |
 | --- | --- | --- | --- |
-| `CefSharp.Cef` (`CefSharp.Core/Cef.cs:19`) | `Runtime` (`rust_cef_gpui::Runtime`) | `capi/cef_app_capi.h`、`capi/cef_browser_process_handler_capi.h` | [Runtime 与生命周期](runtime-and-lifecycle.md) |
-| `CefSharp.CefSettingsBase` (`CefSharp.Core/CefSettingsBase.cs:18`) / `CefSharpSettings` (`CefSharp/CefSharpSettings.cs:12`) | `RuntimeConfig` / `RuntimeSettings` (`rust_cef_gpui::contracts::*`) | `internal/cef_types.h` (`cef_settings_t`) | [Runtime 与生命周期](runtime-and-lifecycle.md) |
+| `CefSharp.Cef` (`CefSharp.Core/Cef.cs:19`) | `Runtime` (`cef_rs_gpui::Runtime`) | `capi/cef_app_capi.h`、`capi/cef_browser_process_handler_capi.h` | [Runtime 与生命周期](runtime-and-lifecycle.md) |
+| `CefSharp.CefSettingsBase` (`CefSharp.Core/CefSettingsBase.cs:18`) / `CefSharpSettings` (`CefSharp/CefSharpSettings.cs:12`) | `RuntimeConfig` / `RuntimeSettings` (`cef_rs_gpui::contracts::*`) | `internal/cef_types.h` (`cef_settings_t`) | [Runtime 与生命周期](runtime-and-lifecycle.md) |
 | `CefSharp.IApp` (`CefSharp/IApp.cs:11`) / `IBrowserProcessHandler` (`CefSharp/Handler/IBrowserProcessHandler.cs:14`) | 内部 `RuntimeAppBuilder`（通过 `RuntimeConfig` 显式驱动，含白名单开关与自定义 Scheme 注册） | `capi/cef_app_capi.h`、`capi/cef_browser_process_handler_capi.h` | [Runtime 与生命周期](runtime-and-lifecycle.md) |
 | `CefSharp.IRequestContext` (`CefSharp/IRequestContext.cs:24`) / `RequestContext` (`CefSharp.Core/RequestContext.cs:16`) / `RequestContextSettings` (`CefSharp.Core/RequestContextSettings.cs:14`) | `ProfileHandle` / `ProfileConfig` / `ProfileStorage` / `Runtime::create_profile` / `set_profile_preference` | `capi/cef_request_context_capi.h`、`capi/cef_preference_capi.h` | [Runtime 与生命周期](runtime-and-lifecycle.md) |
-| `CefSharp.DependencyChecker` (`CefSharp/DependencyChecker.cs:17`) / `CefSharp.BrowserSubprocess` | `deployment::validate_files`、`rust-cef-helper`（含 `PerMonitorV2` 清单） | `capi/cef_app_capi.h` (`cef_execute_process`) | [Runtime 与生命周期](runtime-and-lifecycle.md) |
-| `CefSharp.IWebBrowser` (`CefSharp/IWebBrowser.cs:14`) / `IChromiumWebBrowserBase` (`CefSharp/IChromiumWebBrowserBase.cs:15`) / `IBrowserHost` (`CefSharp/IBrowserHost.cs:20`) | `BrowserHandle` / `BrowserControl`（`rust_cef_gpui::ports::*`）与视图控制方法 | `capi/cef_browser_capi.h` (`cef_browser_t` / `cef_browser_host_t`) | [浏览器视图与渲染表面](browser-views.md) |
-| `CefSharp.Wpf.ChromiumWebBrowser` (`CefSharp.Wpf/ChromiumWebBrowser.cs:40`) | `CefBrowser`（`rust_cef_gpui::CefBrowser`）+ `UiComposition` + `SurfacePipeline` | `capi/cef_render_handler_capi.h` (`on_accelerated_paint` / `on_paint`) | [浏览器视图与渲染表面](browser-views.md) |
-| `CefSharp.Wpf.HwndHost.ChromiumWebBrowser` (`CefSharp.Wpf/HwndHost/ChromiumWebBrowser.cs:29`) / `NoCloseLifespanHandler` (`CefSharp.Wpf/HwndHost/Internals/NoCloseLifespanHandler.cs:12`) | `NativeCefBrowser`（`rust_cef_gpui::NativeCefBrowser`）+ `BrowserSurfaceMode::NativeChildHwnd` + `NativeSlotController` | `internal/cef_types_win.h` (`cef_window_info_t::set_as_child`)、`capi/cef_life_span_handler_capi.h` (`do_close`) | [浏览器视图与渲染表面](browser-views.md) |
+| `CefSharp.DependencyChecker` (`CefSharp/DependencyChecker.cs:17`) / `CefSharp.BrowserSubprocess` | `deployment::validate_files`、`cef-rs-helper`（`cef-rs-helper.exe`，含 `PerMonitorV2` 清单） | `capi/cef_app_capi.h` (`cef_execute_process`) | [Runtime 与生命周期](runtime-and-lifecycle.md) |
+| `CefSharp.IWebBrowser` (`CefSharp/IWebBrowser.cs:14`) / `IChromiumWebBrowserBase` (`CefSharp/IChromiumWebBrowserBase.cs:15`) / `IBrowserHost` (`CefSharp/IBrowserHost.cs:20`) | `BrowserHandle` / `BrowserControl`（`cef_rs_gpui::ports::*`）与视图控制方法 | `capi/cef_browser_capi.h` (`cef_browser_t` / `cef_browser_host_t`) | [浏览器视图与渲染表面](browser-views.md) |
+| `CefSharp.Wpf.ChromiumWebBrowser` (`CefSharp.Wpf/ChromiumWebBrowser.cs:40`) | `CefBrowser`（`cef_rs_gpui::CefBrowser`）+ `UiComposition` + `SurfacePipeline` | `capi/cef_render_handler_capi.h` (`on_accelerated_paint` / `on_paint`) | [浏览器视图与渲染表面](browser-views.md) |
+| `CefSharp.Wpf.HwndHost.ChromiumWebBrowser` (`CefSharp.Wpf/HwndHost/ChromiumWebBrowser.cs:29`) / `NoCloseLifespanHandler` (`CefSharp.Wpf/HwndHost/Internals/NoCloseLifespanHandler.cs:12`) | `NativeCefBrowser`（`cef_rs_gpui::NativeCefBrowser`）+ `BrowserSurfaceMode::NativeChildHwnd` + `NativeSlotController` | `internal/cef_types_win.h` (`cef_window_info_t::set_as_child`)、`capi/cef_life_span_handler_capi.h` (`do_close`) | [浏览器视图与渲染表面](browser-views.md) |
 | `CefSharp.Handler.ILoadHandler` (`CefSharp/Handler/ILoadHandler.cs:12`) / `IDisplayHandler` (`CefSharp/Handler/IDisplayHandler.cs:17`) | `set_on_loading_state_changed` / `load_*` / `address` / `title` / `tooltip` / `status_message` / `console_message` / `cursor_changed` | `capi/cef_load_handler_capi.h`、`capi/cef_display_handler_capi.h` | [事件与回调系统](events-and-callbacks.md) |
 | `CefSharp.Handler.ILifeSpanHandler` (`CefSharp/Handler/ILifeSpanHandler.cs:11`) / `IFocusHandler` (`CefSharp/Handler/IFocusHandler.cs:11`) / `IKeyboardHandler` (`CefSharp/Handler/IKeyboardHandler.cs:10`) / `IFrameHandler` (`CefSharp/Handler/IFrameHandler.cs:11`) | `set_on_browser_created` / `closed` / `popup` / `before_unload` / `got_focus` / `take_focus` / `frame_*` / `pre_key_filter` / `key_event_filter` | `capi/cef_life_span_handler_capi.h`、`capi/cef_focus_handler_capi.h`、`capi/cef_keyboard_handler_capi.h`、`capi/cef_frame_handler_capi.h` | [事件与回调系统](events-and-callbacks.md) |
 | `CefSharp.IJavascriptObjectRepository` (`CefSharp/IJavascriptObjectRepository.cs:15`) / `JavascriptBindingSettings` (`CefSharp/JavascriptBinding/JavascriptBindingSettings.cs:14`) / `BindingOptions` (`CefSharp/BindingOptions.cs:12`) | `JsObjectRepository`、`BoundObject`、`JsBindingSettings`、`JsBindingOptions`、`JsNameConverter`、`JsRepositorySettings` | `capi/cef_v8_capi.h`、`capi/cef_process_message_capi.h`、`capi/cef_render_process_handler_capi.h` | [JS 桥接、对象仓储与异步操作](js-bridge-and-async.md) |
@@ -114,7 +131,7 @@
 6. **无头安全边界、单 `Runtime` 所有权与两阶段关机**：
    - 默认不安装静态 `Cef` 单例、不注册 `Application.Exit` 自动关机、不用 GC 终结器销毁原生窗口；`Runtime::start` 返回 `requires_process_exit() == true` 时必须立即结束进程；关闭过程受 `ShutdownBarrier` 与 `SingleUseLedger` 保护。
 7. **CEF `156.0.31` 发行包 234 项文件清单**：
-   - CEF `156.0.31` Windows x64 导出产物总计 **234** 项运行时文件（14 项根文件 + 220 项 `locales/*.pak`），不再单独分发 `libEGL.dll`、`libGLESv2.dll`、`dxil.dll`；配套独立 `rust-cef-helper` 嵌入 `PerMonitorV2` 清单确保窗口化 DevTools GPU 上下文兼容。
+   - CEF `156.0.31` Windows x64 导出产物总计 **234** 项运行时文件（14 项根文件 + 220 项 `locales/*.pak`），不再单独分发 `libEGL.dll`、`libGLESv2.dll`、`dxil.dll`；配套独立 `cef-rs-helper`（`cef-rs-helper.exe`）嵌入 `PerMonitorV2` 清单确保窗口化 DevTools GPU 上下文兼容。
 
 ---
 
@@ -123,7 +140,7 @@
 ```rust,no_run
 use std::sync::Arc;
 use gpui::{App, Entity, Window};
-use rust_cef_gpui::{
+use cef_rs_gpui::{
     CefBrowser, Runtime, RuntimeServices,
     contracts::{
         BrowserConfig, BrowserOptions, BrowserSurfaceMode, ProfileStorage, RenderPreference,

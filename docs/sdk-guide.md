@@ -1,6 +1,6 @@
 # `cef-rs-gpui` 公开 SDK 接入指南
 
-本文面向在外部 **Windows x64 MSVC** GPUI 应用中直接集成 [`rust-cef-gpui`](../crates/rust-cef-gpui) / [`rust-cef-runtime`](../crates/rust-cef-runtime) 的开发者，涵盖双后端与双线程选型、宿主最小接入骨架、统一 Per-View 事件回调、`JsObjectRepository` 双向绑定、异步/截图 API、宿主级 Find / View Source、`HostCapabilities` 可插拔服务，以及已实证的 **CEF `156.0.31` vs CefSharp `156.0.15`** 行为差异。
+本文面向在外部 **Windows x64 MSVC** GPUI 应用中直接集成 [`cef-rs-gpui`](../adapters/gpui) / [`cef-rs-runtime`](../crates/cef-rs-runtime)（或在不引入 GPUI 依赖的通用宿主中使用 [`cef-rs-component`](../crates/cef-rs-component)）的开发者，涵盖双后端与双线程选型、宿主最小接入骨架、统一 Per-View 事件回调、`JsObjectRepository` 双向绑定、异步/截图 API、宿主级 Find / View Source、`HostCapabilities` 可插拔服务，以及已实证的 **CEF `156.0.31` vs CefSharp `156.0.15`** 行为差异。
 
 > **基线与安全前提**
 > - CEF `156.0.31+ge603d97+chromium-156.0.8078.100` / `cef-rs` `156.7.0+156.0.31`（[`7b6bf84e76e919790bd61df077e29dc4132eb5e2`](https://github.com/tauri-apps/cef-rs/tree/7b6bf84e76e919790bd61df077e29dc4132eb5e2)）
@@ -31,16 +31,16 @@
 
 ## 2. 宿主最小接入流程
 
-`rust-cef-gpui` 不接管 `Application`，也不偷偷退出进程。宿主按“发行预检 → 启动 `Runtime` → 创建 Profile / Browser → 一次性 `attach_browser` 构造 GPUI 视图 → 消费唤醒与显式 `UiComposition` 派发 → 两阶段优雅关闭”六步接线。
+`cef-rs-gpui` 不接管 `Application`，也不偷偷退出进程。宿主按“发行预检 → 启动 `Runtime` → 创建 Profile / Browser → 一次性 `attach_browser` 构造 GPUI 视图 → 消费唤醒与显式 `UiComposition` 派发 → 两阶段优雅关闭”六步接线。
 
 ### 2.1 打包与运行前预检
 
-每个宿主程序必须搭配独立子进程可执行文件 [`crates/rust-cef-helper`](../crates/rust-cef-helper)（零 GPUI 依赖，带 Windows 10/11 + `PerMonitorV2` 清单），使用 [`scripts/package-component.ps1`](../scripts/package-component.ps1) 生成配套发行目录。在启动 `Runtime` 前先调用 `rust_cef_runtime::deployment::validate_files`：
+每个宿主程序必须搭配独立子进程可执行文件 [`crates/cef-rs-helper`](../crates/cef-rs-helper)（产出 `cef-rs-helper.exe`，零 GPUI 依赖，带 Windows 10/11 + `PerMonitorV2` 清单），使用 [`scripts/package-component.ps1`](../scripts/package-component.ps1) 生成配套发行目录。在启动 `Runtime` 前先调用 `cef_rs_runtime::deployment::validate_files`：
 
 ```rust,no_run
 use std::path::PathBuf;
-use rust_cef_gpui::contracts::RuntimeFiles;
-use rust_cef_runtime::deployment::validate_files;
+use cef_rs_gpui::contracts::RuntimeFiles;
+use cef_rs_runtime::deployment::validate_files;
 
 fn preflight_bundle() -> Result<RuntimeFiles, Box<dyn std::error::Error>> {
     let host_exe = std::env::current_exe()?;
@@ -50,7 +50,7 @@ fn preflight_bundle() -> Result<RuntimeFiles, Box<dyn std::error::Error>> {
         .to_path_buf();
     let files = RuntimeFiles {
         directory: bundle_dir.clone(),
-        helper_executable: bundle_dir.join("rust-cef-helper.exe"),
+        helper_executable: bundle_dir.join("cef-rs-helper.exe"),
     };
     let _validated = validate_files(&files, &host_exe)?;
     Ok(files)
@@ -65,7 +65,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use gpui::{App, Entity, Window};
-use rust_cef_gpui::{
+use cef_rs_gpui::{
     CefBrowser, Runtime, RuntimeServices, UiComposition,
     contracts::{
         BrowserConfig, BrowserOptions, BrowserSurfaceMode, CloseMode, ProfileStorage,
@@ -148,13 +148,13 @@ fn shutdown_runtime(runtime: &mut Runtime) -> Result<(), Box<dyn std::error::Err
 }
 ```
 
-> **提示**：对于 `BrowserSurfaceMode::NativeChildHwnd(NativeChildHwndConfig { parent_hwnd, initial_bounds, activate_on_creation })`，通过 [`window_hwnd`](../crates/rust-cef-gpui/src/native_view.rs) 提取宿主 GPUI `Window` 的 Win32 `HWND`，并在创建视图时调用 `NativeCefBrowser::new(attachment, window, cx)`。在打开自定义 GPUI 覆盖弹窗或切走后台标签时，注意及时隐藏子 `HWND` 避免 Airspace 遮挡。
+> **提示**：对于 `BrowserSurfaceMode::NativeChildHwnd(NativeChildHwndConfig { parent_hwnd, initial_bounds, activate_on_creation })`，通过 [`window_hwnd`](../adapters/gpui/src/native_view.rs) 提取宿主 GPUI `Window` 的 Win32 `HWND`，并在创建视图时调用 `NativeCefBrowser::new(attachment, window, cx)`。在打开自定义 GPUI 覆盖弹窗或切走后台标签时，注意及时隐藏子 `HWND` 避免 Airspace 遮挡。
 
 ---
 
-## 3. 统一 Per-View 事件回调与控制（`rust_cef_gpui::events`）
+## 3. 统一 Per-View 事件回调与控制（`cef_rs_gpui::events`）
 
-[`CefBrowser`](../crates/rust-cef-gpui/src/view.rs) 与 [`NativeCefBrowser`](../crates/rust-cef-gpui/src/native_view.rs) 通过 [`crates/rust-cef-gpui/src/events.rs`](../crates/rust-cef-gpui/src/events.rs) 暴露完全对称的视图状态读取、控制命令、策略滤镜与回调注册表：
+[`CefBrowser`](../adapters/gpui/src/view.rs) 与 [`NativeCefBrowser`](../adapters/gpui/src/native_view.rs) 通过 [`adapters/gpui/src/events.rs`](../adapters/gpui/src/events.rs) 暴露完全对称的视图状态读取、控制命令、策略滤镜与回调注册表：
 
 ### 3.1 只读状态与导航/生命周期控制
 
@@ -182,7 +182,7 @@ fn shutdown_runtime(runtime: &mut Runtime) -> Result<(), Box<dyn std::error::Err
 - **`window.rustCef` 冻结对象**：仅在 `JsBridgeConfig::enabled == true` 且页面来源精确匹配 `TrustedContentPolicy::allowed_origins` 时注入渲染进程上下文，且经 `Object.freeze(globalThis.rustCef)` 冻结；默认仅限主帧，如需同进程子帧桥接可显式调用 `Runtime::set_js_bridge_allow_subframes(true)`。
 - **有界载荷**：脚本及 JSON 消息受 `MAX_JS_SCRIPT_BYTES = 256 KiB`、`MAX_JS_PAYLOAD_BYTES = 256 KiB`、`MAX_JS_JSON_DEPTH = 32` 约束；异步求值队列每实例最多 `64` 槽，主帧导航、Renderer 退出或关闭时确定性取消。
 
-### 4.2 `JsObjectRepository`（[`crates/rust-cef-gpui/src/js_repository.rs`](../crates/rust-cef-gpui/src/js_repository.rs)）
+### 4.2 `JsObjectRepository`（[`adapters/gpui/src/js_repository.rs`](../adapters/gpui/src/js_repository.rs)）
 
 无需引入外部 JSON crate，内置有界 RFC-8259 编解码器（`JsonVal`、`JsonParser`、`parse_json`），对外对齐 CefSharp `IJavascriptObjectRepository` / `JavascriptBindingSettings`：
 
@@ -197,7 +197,7 @@ fn shutdown_runtime(runtime: &mut Runtime) -> Result<(), Box<dyn std::error::Err
   - 宿主通过 `repo.handle_incoming(tab_id, &raw_json, &mut outbound)` 处理入站消息，并用 `repo.drain_outbound()` 或 `view.post_js_message` 发回渲染端；浏览器或 V8 context 销毁时调用 `purge_browser` / `purge_context`。
 
 ```rust,no_run
-use rust_cef_gpui::{
+use cef_rs_gpui::{
     BoundObject, JsBindingSettings, JsObjectRepository, JsValue, Runtime, ports::EngineError,
 };
 
@@ -222,9 +222,9 @@ fn setup_js_repository(runtime: &Runtime) -> Result<JsObjectRepository, EngineEr
 
 ---
 
-## 5. 异步求值、源码/文本与截图 API（`rust_cef_gpui::async_ops`）
+## 5. 异步求值、源码/文本与截图 API（`cef_rs_gpui::async_ops`）
 
-[`CefBrowser`](../crates/rust-cef-gpui/src/view.rs) 与 [`NativeCefBrowser`](../crates/rust-cef-gpui/src/native_view.rs) 提供完全一致的 `AsyncOpFuture<T>` 异步方法（默认超时 `DEFAULT_ASYNC_OP_TIMEOUT = 30s`，每实例队列上限 `MAX_PENDING_ASYNC_OPS = 64` / `MAX_PENDING_SCREENSHOTS = 16`，并在 View 退休或关闭时确定性取消并返回 `AsyncOpError::Closed`）：
+[`CefBrowser`](../adapters/gpui/src/view.rs) 与 [`NativeCefBrowser`](../adapters/gpui/src/native_view.rs) 提供完全一致的 `AsyncOpFuture<T>` 异步方法（默认超时 `DEFAULT_ASYNC_OP_TIMEOUT = 30s`，每实例队列上限 `MAX_PENDING_ASYNC_OPS = 64` / `MAX_PENDING_SCREENSHOTS = 16`，并在 View 退休或关闭时确定性取消并返回 `AsyncOpError::Closed`）：
 
 | 方法签名要点 | 返回值 | 说明 |
 | --- | --- | --- |
@@ -237,7 +237,7 @@ fn setup_js_repository(runtime: &Runtime) -> Result<JsObjectRepository, EngineEr
 
 ```rust,no_run
 use std::time::Duration;
-use rust_cef_gpui::{AsyncOpError, CefBrowser, js_bridge::JsFrameScope};
+use cef_rs_gpui::{AsyncOpError, CefBrowser, js_bridge::JsFrameScope};
 
 async fn inspect_and_capture(view: &CefBrowser) -> Result<Vec<u8>, AsyncOpError> {
     let timeout = Some(Duration::from_secs(10));
@@ -255,7 +255,7 @@ async fn inspect_and_capture(view: &CefBrowser) -> Result<Vec<u8>, AsyncOpError>
 
 ## 6. 宿主级 Find / View Source 与可插拔 `HostCapabilities`
 
-### 6.1 宿主发起的 Find 与 View Source（[`crates/rust-cef-runtime/src/host_find_source.rs`](../crates/rust-cef-runtime/src/host_find_source.rs)）
+### 6.1 宿主发起的 Find 与 View Source（[`crates/cef-rs-runtime/src/host_find_source.rs`](../crates/cef-rs-runtime/src/host_find_source.rs)）
 
 无需打开右键菜单即可在 OSR 与 `NativeChildHwnd` 双后端发起严格串行查找与源码获取：
 
@@ -263,13 +263,13 @@ async fn inspect_and_capture(view: &CefBrowser) -> Result<Vec<u8>, AsyncOpError>
 - `Runtime::find(browser, search_text, forward, match_case, find_next) -> Result<FindOperationId, EngineError>`：
   - 空字符串返回 `EngineError::InvalidRequest`；
   - **有界严格串行**：同一 Browser 至多允许 1 个在途 `FindOperationId`，在途期间或进入隔离态（`quarantined`）时返回 `EngineError::Backpressure`，不会把迟到/未知 CEF 回调误归属到新请求；
-  - 宿主 UI 对渐进输入应采用“单飞排队合并 + 在途关闭延后 `stop_finding`”策略（完整参考实现见 [`src/cef_example/find_bar.rs`](../src/cef_example/find_bar.rs)）。
+  - 宿主 UI 对渐进输入应采用“单飞排队合并 + 在途关闭延后 `stop_finding`”策略（完整参考实现见 [`examples/gpui-demo/src/cef_example/find_bar.rs`](../examples/gpui-demo/src/cef_example/find_bar.rs)）。
 - `Runtime::stop_finding(browser, clear_selection)`：停止并按需清除选中高亮，同步清理宿主级会话活跃标记并在 CEF UI 线程以 `cutoff_sequence` 门控防止误取消新入队查找。
 - `Runtime::view_source(browser) -> Result<SourceOperationId, EngineError>`：获取受 `SourceViewLimits` 约束的主帧源码，超预算返回 `SourceFailure::Budget`。
 
 ### 6.2 可插拔 `HostCapabilities` 与平台服务
 
-`crates/rust-cef-core/src/host_capabilities.rs` 提供默认全拒绝（fail-closed）且通过一次性请求令牌（`HostRequestId` / `DownloadId`）驱动的可插拔服务，可在创建选项或视图上按需注入：
+`crates/cef-rs-core/src/host_capabilities.rs` 提供默认全拒绝（fail-closed）且通过一次性请求令牌（`HostRequestId` / `DownloadId`）驱动的可插拔服务，可在创建选项或视图上按需注入：
 
 - `DownloadService`（`confirm_download` / `cancel_download` + `validate_download_destination` 禁区校验）
 - `FileDialogService`（`Open` / `OpenMultiple` / `OpenFolder` / `Save` 映射到原生系统文件对话框）

@@ -1,4 +1,4 @@
-[CmdletBinding()]
+﻿[CmdletBinding()]
 param(
     [string]$CefPath,
     [string]$TargetDir,
@@ -63,11 +63,11 @@ try{
  Push-Location $PocRoot
  try{
   $ErrorActionPreference='Continue'
-  $raw=@(& cargo build --locked --target $PocTarget -p rust-cef-runtime -p rust-cef-helper --features rust-cef-runtime/test-support --bin file-drop-probe --bin rust-cef-helper --message-format=json-render-diagnostics 2>&1|Tee-Object -FilePath (Join-Path $run 'build.log')|ForEach-Object{Write-Host $_;$_})
+  $raw=@(& cargo build --locked --target $PocTarget -p cef-rs-runtime -p cef-rs-helper --features cef-rs-runtime/test-support --bin file-drop-probe --bin cef-rs-helper --message-format=json-render-diagnostics 2>&1|Tee-Object -FilePath (Join-Path $run 'build.log')|ForEach-Object{Write-Host $_;$_})
   $code=$LASTEXITCODE;$ErrorActionPreference='Stop';if($code -ne 0){throw "File-drop build failed $code"}
  }finally{$ErrorActionPreference='Stop';Pop-Location}
  $messages=@();foreach($line in $raw){if($line -is [string] -and $line.StartsWith('{')){$messages+=($line|ConvertFrom-Json)}}
- $hostArtifact=Artifact $messages 'file-drop-probe';$helperArtifact=Artifact $messages 'rust-cef-helper'
+ $hostArtifact=Artifact $messages 'file-drop-probe';$helperArtifact=Artifact $messages 'cef-rs-helper'
  $bundle=Join-Path $run '发行 file drop bundle with spaces'
  $summary.bundle=$bundle
  & (Join-Path $PSScriptRoot 'package-component.ps1') -HostExecutable $hostArtifact -HelperExecutable $helperArtifact -CefPath $cef -OutputDirectory $bundle -HostBuildVersion 'file-drop-probe-test-support'

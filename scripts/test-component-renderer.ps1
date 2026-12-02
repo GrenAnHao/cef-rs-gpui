@@ -79,13 +79,13 @@ try{
     Push-Location $PocRoot
     try{
         $ErrorActionPreference='Continue'
-        $build=@(& cargo build --locked --target $PocTarget -p rust-cef-runtime -p rust-cef-helper --features rust-cef-runtime/test-support --bin renderer-probe --bin rust-cef-helper --message-format=json-render-diagnostics 2>&1|
+        $build=@(& cargo build --locked --target $PocTarget -p cef-rs-runtime -p cef-rs-helper --features cef-rs-runtime/test-support --bin renderer-probe --bin cef-rs-helper --message-format=json-render-diagnostics 2>&1|
             Tee-Object -FilePath (Join-Path $run 'build.log')|ForEach-Object {Write-Host $_;$_})
         $buildExit=$LASTEXITCODE;$ErrorActionPreference='Stop'
         if($buildExit -ne 0){throw "Cargo build failed: $buildExit"}
     }finally{$ErrorActionPreference='Stop';Pop-Location}
     $messages=@();foreach($line in $build){if($line -is [string] -and $line.StartsWith('{')){$messages+=($line|ConvertFrom-Json)}}
-    $probeArtifact=Get-RendererArtifact $messages 'renderer-probe';$helperArtifact=Get-RendererArtifact $messages 'rust-cef-helper'
+    $probeArtifact=Get-RendererArtifact $messages 'renderer-probe';$helperArtifact=Get-RendererArtifact $messages 'cef-rs-helper'
     $bundle=Join-Path $run ([string][char]0x6545+[char]0x969c+' Renderer bundle with spaces')
     & (Join-Path $PSScriptRoot 'package-component.ps1') -HostExecutable $probeArtifact -HelperExecutable $helperArtifact -CefPath $cef -OutputDirectory $bundle -HostBuildVersion 'renderer-probe-test-support'
     $probe=Join-Path $bundle ([IO.Path]::GetFileName($probeArtifact));$helper=Join-Path $bundle ([IO.Path]::GetFileName($helperArtifact))
