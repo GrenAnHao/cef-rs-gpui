@@ -91,7 +91,7 @@
                 assert.equal(values[2][lineNo2], values[3][lineNo2], "Return string " + values[2][lineNo2]);
             });
 
-            QUnit.test("Async .Net Exception:", async (assert) =>
+            QUnit.test("Async Rust Host Exception:", async (assert) =>
             {
                 assert.rejects(boundAsync.asyncThrowException());
             });

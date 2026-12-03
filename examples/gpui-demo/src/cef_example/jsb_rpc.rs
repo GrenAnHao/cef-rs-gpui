@@ -286,7 +286,7 @@ fn build_example_object(
 
     obj = obj
         .with_method("error", |_ctx, _args| {
-            Err("This is an exception coming from C#".into())
+            Err("This is an exception coming from Rust host".into())
         })
         .with_method("div", |_ctx, args| {
             let a = arg_i64(&args, 0).unwrap_or(0);
@@ -546,7 +546,7 @@ fn build_example_object(
                 &cb,
                 vec![JsValue::Object(vec![(
                     "Response".into(),
-                    JsValue::from("This callback from C# was delayed 1500ms"),
+                    JsValue::from("This callback from Rust host was delayed 1500ms"),
                 )])],
                 true,
                 None,
@@ -575,7 +575,7 @@ fn build_example_object(
                 .and_then(|s| s.obj_get("PropertyOne"))
                 .and_then(JsValue::as_str)
                 .unwrap_or("");
-            let msg_out = format!("message from C# {ts} - {p1}");
+            let msg_out = format!("message from Rust host {ts} - {p1}");
             let reply = ctx.build_callback_json(&cb, vec![JsValue::from(msg_out)], true, None);
             push_delayed(&st, cb.tab_id, 1500, reply);
         }
@@ -620,7 +620,9 @@ fn build_example_object(
         ) {
             let reply = ctx.build_callback_json(
                 &err_cb,
-                vec![JsValue::from("This callback from C# was delayed 500ms")],
+                vec![JsValue::from(
+                    "This callback from Rust host was delayed 500ms",
+                )],
                 true,
                 Some(CallbackReplyKind::ReportCallbackOutcome {
                     result_cb: res_cb,

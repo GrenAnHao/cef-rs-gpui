@@ -40,8 +40,8 @@ use super::{
 enum VerifyStage {
     Init,
     WaitInitialPaint,
-    StartBindingNetCore,
-    WaitBindingNetCore,
+    StartBindingAsync,
+    WaitBindingAsync,
     StartBindingSingle,
     WaitBindingSingle,
     StartLegacyBinding,
@@ -189,10 +189,10 @@ impl VerifyDriver {
                 if tabs.get(&1).is_some_and(|t| {
                     t.first_paint && !t.handle.snapshot().navigation.is_loading
                 }) {
-                    self.stage = VerifyStage::StartBindingNetCore;
+                    self.stage = VerifyStage::StartBindingAsync;
                 }
             }
-            VerifyStage::StartBindingNetCore => {
+            VerifyStage::StartBindingAsync => {
                 let id = Self::open_tab(
                     cx,
                     rt_cell,
@@ -209,11 +209,11 @@ impl VerifyDriver {
                 )?;
                 self.active_test_tab = Some(id);
                 self.stage_started = Instant::now();
-                self.stage = VerifyStage::WaitBindingNetCore;
+                self.stage = VerifyStage::WaitBindingAsync;
             }
-            VerifyStage::WaitBindingNetCore => {
+            VerifyStage::WaitBindingAsync => {
                 if let Some(res) = self.check_qunit_done_msg(rpc) {
-                    Self::assert_qunit("BindingTestNetCore", &res, 50, rpc)?;
+                    Self::assert_qunit("BindingTestAsync", &res, 50, rpc)?;
                     self.close_active_test_tab(cx, rt_cell, menus, ux, file_dialogs, pending_save_as, root, accounting, tabs)?;
                     self.stage = VerifyStage::StartBindingSingle;
                 }

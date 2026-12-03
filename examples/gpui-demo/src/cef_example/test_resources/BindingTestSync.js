@@ -44,7 +44,7 @@ QUnit.module('BindingTestSync', (hooks) =>
         bound.subObject.simpleProperty = expectedResult;
     });
 
-    QUnit.test("Function delegate to c# method", function (assert)
+    QUnit.test("Function delegate to Rust host method", function (assert)
     {
         function myFunction(functionParam)
         {
@@ -259,7 +259,7 @@ QUnit.module('BindingTestSync', (hooks) =>
 
         function callback(s)
         {
-            assert.equal(s.Response, "This callback from C# was delayed 1500ms", s.Response);
+            assert.equal(s.Response, "This callback from Rust host was delayed 1500ms", s.Response);
 
             asyncCallback();
         }

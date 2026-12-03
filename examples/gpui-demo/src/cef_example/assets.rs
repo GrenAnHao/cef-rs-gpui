@@ -24,7 +24,7 @@ pub const CUSTOM_POST_DOMAIN: &str = "cef-rs-gpui.com";
 pub const BASE_URL: &str = "https://cef-rs-gpui.example";
 
 pub const DEFAULT_HOME_URL: &str = "https://cef-rs-gpui.example/home.html";
-pub const BINDING_TEST_URL: &str = "https://cef-rs-gpui.example/BindingTestNetCore.html";
+pub const BINDING_TEST_URL: &str = "https://cef-rs-gpui.example/BindingTestAsync.html";
 pub const BINDING_TEST_ALL_URL: &str = "https://cef-rs-gpui.example/BindingTest.html";
 pub const BINDING_TEST_SINGLE_URL: &str = "https://cef-rs-gpui.example/BindingTestSingle.html";
 pub const LEGACY_BINDING_TEST_URL: &str = "https://cef-rs-gpui.example/LegacyBindingTest.html";
@@ -64,7 +64,7 @@ pub const RESPONSE_FILTER_REPLACEMENT: &[u8] = b"This is the replaced string!";
 const DOCS_CSS: &str = include_str!("docs.css");
 const JQUERY_JS: &[u8] = include_bytes!("test_resources/jquery.js");
 const BINDING_TEST_HTML: &[u8] = include_bytes!("test_resources/BindingTest.html");
-const BINDING_TEST_NETCORE_HTML: &[u8] = include_bytes!("test_resources/BindingTestNetCore.html");
+const BINDING_TEST_ASYNC_HTML: &[u8] = include_bytes!("test_resources/BindingTestAsync.html");
 const BINDING_TEST_ASYNC_JS: &[u8] = include_bytes!("test_resources/BindingTestAsync.js");
 const BINDING_TEST_SYNC_JS: &[u8] = include_bytes!("test_resources/BindingTestSync.js");
 const BINDING_TEST_SINGLE_HTML: &[u8] = include_bytes!("test_resources/BindingTestSingle.html");
@@ -505,12 +505,12 @@ fn lookup_asset(raw_path: &str) -> Option<ResolvedAsset> {
         )
     } else if normalized.eq_ignore_ascii_case("/BindingTest.html") {
         (200, "text/html", Vec::new(), BINDING_TEST_HTML.to_vec())
-    } else if normalized.eq_ignore_ascii_case("/BindingTestNetCore.html") {
+    } else if normalized.eq_ignore_ascii_case("/BindingTestAsync.html") {
         (
             200,
             "text/html",
             Vec::new(),
-            BINDING_TEST_NETCORE_HTML.to_vec(),
+            BINDING_TEST_ASYNC_HTML.to_vec(),
         )
     } else if normalized.eq_ignore_ascii_case("/BindingTestAsync.js") {
         (
@@ -658,7 +658,7 @@ fn memory_assets_map() -> BTreeMap<String, MemoryAsset> {
         "assets/docs.css",
         "assets/js/jquery.js",
         "BindingTest.html",
-        "BindingTestNetCore.html",
+        "BindingTestAsync.html",
         "BindingTestAsync.js",
         "BindingTestSync.js",
         "BindingTestSingle.html",

@@ -11,7 +11,7 @@ QUnit.module('BindingTestAsync', (hooks) =>
         assert.equal(res.Success, false, "Second call to BindObjectAsync with already bound objects as params returned false.");
     });
 
-    QUnit.test("Async call (Throw .Net Exception)", async (assert) =>
+    QUnit.test("Async call (Throw Rust Host Exception)", async (assert) =>
     {
         assert.rejects(boundAsync.error());
     });
