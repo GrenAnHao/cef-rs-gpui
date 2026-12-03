@@ -31,7 +31,7 @@
 | [`examples/gpui-demo/src/cef_example/`](../examples/gpui-demo/src/cef_example) / [`src/bin/cef-example.rs`](../examples/gpui-demo/src/bin/cef-example.rs) | 全功能桌面浏览器示例（`gpui-cef-example`），含嵌入式测试页 `examples/gpui-demo/src/cef_example/test_resources/` |
 | [`examples/gpui-demo/src/component_demo/`](../examples/gpui-demo/src/component_demo) / [`src/bin/component-demo.rs`](../examples/gpui-demo/src/bin/component-demo.rs) | 公开组件边界演示宿主（`gpui-cef-component-demo`，支持单视图、多标签壳或 `--cef-example true`） |
 | [`examples/gpui-demo/examples/bing_cn.rs`](../examples/gpui-demo/examples/bing_cn.rs) | 轻量在线浏览示例（`-p cef-rs-gpui-examples --example bing_cn`，支持 OSR、`-NativeHwnd`、`-SelfTestOsr`、`-SelfTestOsrDnd`） |
-| [`scripts/`](../scripts) | 构建、打包、运行（`run-example.ps1` / `run-bing.ps1` / `run.ps1`）与多阶段原生/桌面自动化验证脚本 |
+| [`scripts/`](../scripts) | 入口脚本（`build.ps1`、`check.ps1`、`run.ps1`、`run-bing.ps1`、`run-example.ps1`、`package-component.ps1`、`cargo-run.ps1`、`common.ps1`、`poc_paths.py`、`windows-toolchain.cmake`）与分层子目录 `stages/`（阶段编排）、`drivers/`（桌面驱动）、`fixtures/`（测试夹具/服务）、`selftest/`（脚本自测） |
 | [`assets/`](../assets) | 编译时嵌入的组件离线演示页、Profile 测试页与交互探针页 |
 | [`docs/`](../docs) | 项目文档（含本页、[API 参考索引](api/README.md)、SDK 接入指南、桌面示例指南、架构设计、视图接入、发行契约、验证记录与变更记录） |
 | [`.github/workflows/`](../.github/workflows) | [`ci.yml`](../.github/workflows/ci.yml)（格式检查、跨平台 `core`/`ui`、Windows MSVC 单测与校验）与 [`release.yml`](../.github/workflows/release.yml)（Release 编译打包与 `.zip` + `.sha256` 发布） |
@@ -55,10 +55,11 @@
 
 ### 3.2 `crates/cef-rs-runtime`（零 GPUI 依赖，CEF `156.0.31` 原生宿主）
 
-- **启动、调度与部署**：`deployment.rs`、`build_stamp.rs`、`subprocess.rs`、`app.rs`、`executor.rs`、`registry.rs`、`runtime.rs`、`attachment.rs`（`BrowserAttachment` 与 `RuntimeBrowserBridge`）、`profiles.rs`、`profile_paths.rs`、`profile_flush.rs`、`profile_cookies.rs`。
+- **启动、调度与部署**：`deployment.rs`、`build_stamp.rs`、`subprocess.rs`、`app.rs`、`executor.rs`、`registry/`、`runtime/`、`attachment.rs`（`BrowserAttachment` 与 `RuntimeBrowserBridge`）、`profiles.rs`、`profile_paths.rs`、`profile_flush.rs`、`profile_cookies.rs`。
 - **渲染采集与原生子窗**：`capture/{mod,cpu,d3d11,timing}.rs`（4 槽 D3D11 共享纹理零拷贝输出与按需 staging 读回 `readback_shared_texture_frame`，及 `OnPaint` 软件采集）、`native_hwnd.rs`（Alloy `SetAsChild`、`WS_EX_NOACTIVATE`、`DestroyNativeChildHwnd`）、`popup_window.rs`（受管原生子弹窗）、`resize.rs`。
-- **Handler 与宿主能力**：`client.rs`、`client_handlers.rs`（`DragHandler` / `FrameHandler` / `AudioHandler`）、`policy.rs`、`policy_handlers.rs`、`policy_native.rs`（含 `JsRepositorySettings`）、`resource_policy.rs`、`scheme_handlers.rs`、`before_unload.rs`、`host_requests.rs`、`pdf_export.rs`、`print_operations.rs` / `print_provider.rs`、`url_request.rs`、`headless_cdp.rs`、`devtools/`、`spelling.rs`。
+- **Handler 与宿主能力**：`client/`、`client_handlers.rs`（`DragHandler` / `FrameHandler` / `AudioHandler`）、`policy.rs`、`policy_handlers.rs`、`policy_native.rs`（含 `JsRepositorySettings`）、`resource_policy.rs`、`scheme_handlers.rs`、`before_unload.rs`、`host_requests.rs`、`pdf_export.rs`、`print_operations.rs` / `print_provider.rs`、`url_request.rs`、`headless_cdp.rs`、`devtools/`、`spelling.rs`。
 - **查找、源码提取与 JS 桥接**：`find.rs`、`source_view.rs`、`host_find_source.rs`（`Runtime::find` / `stop_finding` / `view_source` / `set_find_sink` / `set_source_viewer` 与 `cutoff_sequence` 防 TOCTOU）、`frame_text.rs`（`FrameTextLedger`）、`js_bridge_native.rs`、`jsb_bridge_js.rs`、`helper_app.rs`、`menu_bridge.rs`、`win32_menu.rs`（原生 `#32768` 菜单）。
+- **测试支撑隔离（`#[cfg(feature = "test-support")]`）**：`testing/`（`support.rs`、`fixtures/`、`probes/`、`reports/`），`lib.rs` 中保留 `test_support`、`*_fixture`、`spelling_probe`、`*_probe_report` 原公开路径重导出。
 - **原生验证探针二进制**：`bin/{runtime-probe,profile-probe,profile-restart-probe,policy-probe,navigation-probe,renderer-probe,file-drop-probe}.rs`（需 `--features test-support` 启用测试支撑钩子）。
 
 ### 3.3 `crates/cef-rs-helper`、`crates/cef-rs-ui`、`crates/cef-rs-component` 与 `adapters/gpui`
@@ -67,7 +68,7 @@
 - **`crates/cef-rs-ui`**（零 GPUI 依赖）：`surface.rs`、`binding.rs`、`dispatcher.rs`、`input.rs`、`file_drag.rs`、`ime_geometry.rs`、`native_slot.rs`、`outbound_drag.rs`、`find_inbox.rs`、`source_inbox.rs`。
 - **`crates/cef-rs-component`**（零 GPUI 依赖门面）：[`src/lib.rs`](../crates/cef-rs-component/src/lib.rs) 以 `core` / `runtime` / `ui` 命名空间及无冲突直接重导出聚合 `cef-rs-core`、`cef-rs-runtime`、`cef-rs-ui` 既有通用公开 API（含可选 `validation` 转发），不引入任何 UI 工具包类型或依赖。
 - **`adapters/gpui`**（包名 `cef-rs-gpui`）：
-  - `view.rs`（`CefBrowser`）、`native_view.rs`（`NativeCefBrowser` 与 `recommended_windowless_frame_rate`）、`events.rs`（统一 Per-View 事件回调与控制 API）；
+  - `view/`（`CefBrowser`）、`native_view.rs`（`NativeCefBrowser` 与 `recommended_windowless_frame_rate`）、`events.rs`（统一 Per-View 事件回调与控制 API）；
   - `js_repository.rs`（公开 `JsObjectRepository` SDK 与无外部依赖 RFC-8259 JSON 编解码）；
   - `async_ops.rs`（`evaluate_script_async`、`get_source_async`、`get_text_async`、`wait_for_initial_load_async`、`capture_screenshot_bgra`、`capture_screenshot_png`）；
   - `composition.rs`（`UiComposition`）、`menu.rs`、`menu_presenter.rs`、`find_view.rs`、`source_view/`、`print_confirmation.rs`、`accessibility.rs`、`native_ime.rs`、`native_keyboard/`、`native_touch.rs`、`ole_drag.rs`、`ole_drop.rs`。
@@ -103,5 +104,5 @@ flowchart TD
 ## 5. `legacy-demo` 审计与维护状态
 
 - **范围**：[`examples/gpui-demo/src/main.rs`](../examples/gpui-demo/src/main.rs) → `src/windows.rs` → `src/ui.rs` 与 `src/browser/`（`cef_app.rs`、`channel.rs`、`context_menu.rs`、`d3d11_receiver.rs`、`dnd.rs`、`mod.rs`、`ole_drag.rs`、`plan.rs`、`probe.rs`、`render_handler.rs`、`shared_texture.rs`），仅在显式启用 `-p cef-rs-gpui-examples --no-default-features --features legacy-demo` 时编入 `gpui-cef-poc` 二进制。
-- **兼容性保留**：`scripts/check.ps1`、`scripts/build.ps1 -Legacy`、`scripts/test-cargo-run.ps1` 与 `scripts/test-component-workspace.ps1` 均完整保留，不破坏既有测试/构建入口；[`examples/gpui-demo/src/lib.rs`](../examples/gpui-demo/src/lib.rs) 同时兼容导出纯核心模块供 `check.ps1` 验证。
+- **兼容性保留**：`scripts/check.ps1`、`scripts/build.ps1 -Legacy`、`scripts/selftest/test-cargo-run.ps1` 与 `scripts/stages/test-component-workspace.ps1` 均完整保留，不破坏既有测试/构建入口；[`examples/gpui-demo/src/lib.rs`](../examples/gpui-demo/src/lib.rs) 同时兼容导出纯核心模块供 `check.ps1` 验证。
 - **状态结论**：**deprecated maintenance-only / archive-candidate** —— 该模块系早期 PoC 原型，新功能与 bugfix 均只进入 `crates/cef-rs-{core,ui,runtime,helper,component}`、`adapters/gpui`、`examples/gpui-demo/src/cef_example/`、`examples/gpui-demo/examples/bing_cn.rs` 与 `examples/gpui-demo/src/component_demo/`。

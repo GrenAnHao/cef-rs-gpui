@@ -10,3 +10,4 @@
 /execution/
 /AGENTS.md
 *.log
+__pycache__/

@@ -67,7 +67,7 @@ helper 本身链接 CEF。若 DLL 缺失，可能在进入 Rust main 前即由 W
 
 ### 离仓冷启动专项
 
-`pwsh -NoProfile -File scripts/test-component-distribution.ps1` 要求 PowerShell 7，使用 Cargo 默认 dev 构建仅用公开组件的独立宿主，在仓库外的新临时根中用非默认文件名打包宿主和 helper。测试宿主单独禁用 PDB 输出；目录和可执行文件中的 `release` 是发行夹具命名，不代表 Cargo `--release`。四格分别从独立工作目录启动，移除子进程的 CEF/Cargo/PoC 开发设置、把子进程 PATH 限于 Windows 系统目录，并为每格设置不同的空用户数据目录。它不改变系统 PATH、不切换用户或改动 Windows 已知目录注册；因此不能替代干净 Windows 账户或另一台机器的验收。
+`pwsh -NoProfile -File scripts/stages/test-component-distribution.ps1` 要求 PowerShell 7，使用 Cargo 默认 dev 构建仅用公开组件的独立宿主，在仓库外的新临时根中用非默认文件名打包宿主和 helper。测试宿主单独禁用 PDB 输出；目录和可执行文件中的 `release` 是发行夹具命名，不代表 Cargo `--release`。四格分别从独立工作目录启动，移除子进程的 CEF/Cargo/PoC 开发设置、把子进程 PATH 限于 Windows 系统目录，并为每格设置不同的空用户数据目录。它不改变系统 PATH、不切换用户或改动 Windows 已知目录注册；因此不能替代干净 Windows 账户或另一台机器的验收。
 
 专项检查实际 Required 后端、GPUI 绘制调用、View 释放前后原宿主窗口身份、真实 helper 镜像和完整退场。缺失 helper 路径负例不修改正常发行包，并检查运行时不回退到同目录的有效 helper。不主动改变前台、不发送输入，不采桌面像素，不运行完整菜单或持久档案重启；不能凭此勾选完整 14.3。
 

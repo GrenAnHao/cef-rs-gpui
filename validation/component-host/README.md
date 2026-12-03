@@ -160,7 +160,7 @@ round, no old-positive/full suite reruns; see execution/round63-report.md.
 
 ## Separately approved native OLE fixture (12.3 WIP, first attempt failed)
 
-`scripts/test-component-file-ole.ps1` uses the opt-in `file-drag-events` bin's
+`scripts/stages/test-component-file-ole.ps1` uses the opt-in `file-drag-events` bin's
 explicit OLE branch, a separate Windows PowerShell 5.1/system WinForms source,
 and a bounded owned-window driver. It does not patch pinned GPUI Windows outbound
 support (which is absent), enable webpage outbound OLE, or add Cargo dependencies.
@@ -232,7 +232,7 @@ The separate `file-drag-events` feature/bin is opt-in and does not enter ordinar
 Run one explicit cell:
 
 ```powershell
-pwsh -NoProfile -File scripts/test-component-file-drag-events.ps1 -Mode Integrated -Backend D3d11 -TargetDir E:\cargo-target\gpui-cef-poc\cargo
+pwsh -NoProfile -File scripts/stages/test-component-file-drag-events.ps1 -Mode Integrated -Backend D3d11 -TargetDir E:\cargo-target\gpui-cef-poc\cargo
 ```
 
 It creates a real passive GPUI window (`focus=false`), forwards injected
@@ -298,7 +298,7 @@ Run the dedicated changed-feature matrix, not the workspace or old confidence
 suites:
 
 ```powershell
-pwsh -NoProfile -File scripts/test-component-host.ps1 `
+pwsh -NoProfile -File scripts/stages/test-component-host.ps1 `
   -Mode All -Backend All -TargetDir E:\cargo-target\gpui-cef-poc\cargo
 ```
 
@@ -318,7 +318,7 @@ image release. Final host-alive checks unconditionally await a real GPUI frame;
 WeakEntity destruction alone does not prove host presentation.
 
 ```powershell
-pwsh -NoProfile -File scripts/test-component-host.ps1 -Scenario Dispatch `
+pwsh -NoProfile -File scripts/stages/test-component-host.ps1 -Scenario Dispatch `
   -Mode All -Backend All -TargetDir E:\cargo-target\gpui-cef-poc\cargo -TimeoutSeconds 120
 ```
 
@@ -338,7 +338,7 @@ The above historical checks do not prove POPUP or later behavior; the dedicated
 ## Real two-window POPUP and minimal complete click
 
 ```powershell
-pwsh -NoProfile -File scripts/test-component-host.ps1 -Scenario Popup `
+pwsh -NoProfile -File scripts/stages/test-component-host.ps1 -Scenario Popup `
   -Mode All -Backend All -InteractiveInputApproved `
   -TargetDir E:\cargo-target\gpui-cef-poc\cargo -TimeoutSeconds 120
 ```

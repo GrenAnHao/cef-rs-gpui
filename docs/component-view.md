@@ -87,7 +87,7 @@ Runtime private PreparedAuxiliary 复用原 MenuWork/Scope 与原 allocation sta
 
 `Runtime::probe_frame_control`成功只表示投递被接纳，必须比较`probe_frame_state.applied`并确认预期状态，不能据此声称原生控制/耗尽成功。纯类型或编译检查不是实机/GPUI验收。`-Scenario Exhaustion`显式选择独立非默认验证构建：四阶段实际布局320×240→500×300受控DropView耗尽→320×240恢复→释放green；先等control applied，再限定完整BrowserId/phase记录一次ResizeExhausted，其他/重复错误仍失败。只有真实8次/100ms及安静窗、旧好图1:1桌面像素、宿主footer过期提示、完整新代恢复和退场证据齐备才可称该切片通过，具体结果以execution原件为准。
 
-示例命令：`pwsh -NoProfile -File scripts/test-component-host.ps1 -Scenario Exhaustion -Mode Threaded -Backend Software -InteractiveInputApproved -TargetDir D:/poc-cef-target`。过期提示由验证宿主拥有，不是组件默认overlay或新增ViewDiagnostics stale能力；只解除DropView不代表必有新帧，恢复用真实布局新目标触发。结果始终`task_11_3_accepted=false`，不代完整11.3、最小化、拖拽、110条件或全部矩阵。普通场景的所有捕获错误门保留，不因启用feature泛放错误。该feature不批准自动最小化/可见性政策。
+示例命令：`pwsh -NoProfile -File scripts/stages/test-component-host.ps1 -Scenario Exhaustion -Mode Threaded -Backend Software -InteractiveInputApproved -TargetDir D:/poc-cef-target`。过期提示由验证宿主拥有，不是组件默认overlay或新增ViewDiagnostics stale能力；只解除DropView不代表必有新帧，恢复用真实布局新目标触发。结果始终`task_11_3_accepted=false`，不代完整11.3、最小化、拖拽、110条件或全部矩阵。普通场景的所有捕获错误门保留，不因启用feature泛放错误。该feature不批准自动最小化/可见性政策。
 
 Round29另行明确批准可选的Exhaustion-only `-InitialForegroundApproved`：PS转发`--initial-foreground-approved true`，仅非默认validation该场景允许；对原HWND/PID/owner-thread/property核验并重查会话unlocked后，最多一次普通SetForegroundWindow（已前台不请求），拒绝即失败，无ALT/政策修改/重试。可能激活该自有窗口，必须显式opt-in并指定单个Mode/Backend（拒All，防止单次驱动放大请求）；不改变Unfocused初始A协议或组件默认行为。stage/失败JSON记录initial_foreground完整批准、方法attempts、before/after与policy，observer CLI必须一致，observer自身仍不请求前台。默认不加此flag保持被动观察，旧失败不会因此重标成功。
 
@@ -99,7 +99,7 @@ Round28 当前144DPI/150%实证：原Exhaustion仅SoftwareRequired双模式两�
 
 Round28用户单独批准仅非默认validation宿主使用公开GPUI最小化、显式`BrowserCommand::SetVisible(false/true)`与普通Win32 `SW_RESTORE`，接受普通还原可能激活该自有窗口。不允许GPUI `activate_window()`的隐含ALT、前台策略修改或锁屏绕过；组件默认自动可见性政策仍没有新增。
 
-`validation/component-host/src/windows/visibility.rs`是私有WIP桥：原Browser/root/HWND/property/线程绑定、单次请求、实际IsIconic与mailbox Hidden/250ms无刷新、普通还原请求≠实际恢复、新代完整source/ACK。WTS当前会话level/Active/UNLOCK/Windows10+未知或不满足则拒，仅将20-byte状态prefix拷贝成Rust值，不读取或记录临时原生buffer中的username/domain；probe只读identity不要求最小化client有面积。Round30在该桥上接独立非默认`Visibility` scene/observer/launcher，命令显式指定单格：`pwsh -NoProfile -File scripts/test-component-host.ps1 -Scenario Visibility -Mode Threaded -Backend Software -VisibilityOperationsApproved -TargetDir D:/poc-cef-target`。宿主CLI也必须显式`--visibility-operations-approved true`，不能借Exhaustion前台批准；初始呈现只被动观察、不请求前台。四阶段中stage0/2/3核整client与全VIEW raw/green，stage1只核原HWND实际最小化与Hidden/retained/计数静止，不伪称最小化窗口桌面图。Hidden所有观察错误永久Failed，成功采样才推进250ms跨度，恢复时冻结并导出最后成功source/recovery/Arc/popup事实。没有实际pre-popup时只证empty-after-hide，`popup_clear_transition_verified=false`。代码接线不等实机验收，仍必须保存实际Native原件；SourceRecovered只证明source，不能替代真实paint、完整桌面像素、green和关闭资源。Round30仅Threaded/Software在实际144DPI/150%取得一格原脚本/host成功：269143ab2a5e4d2d9def5337b134cfbb、一次最小化/还原、Hidden采样304ms/恢复前冻结564ms、新gen3seq2/ACK1/paint、三实际PNG和末green/Closed/资源清零。其他三格、110%/drag/两D3D耗尽及中文仍待，不能据此勾11.3。
+`validation/component-host/src/windows/visibility.rs`是私有WIP桥：原Browser/root/HWND/property/线程绑定、单次请求、实际IsIconic与mailbox Hidden/250ms无刷新、普通还原请求≠实际恢复、新代完整source/ACK。WTS当前会话level/Active/UNLOCK/Windows10+未知或不满足则拒，仅将20-byte状态prefix拷贝成Rust值，不读取或记录临时原生buffer中的username/domain；probe只读identity不要求最小化client有面积。Round30在该桥上接独立非默认`Visibility` scene/observer/launcher，命令显式指定单格：`pwsh -NoProfile -File scripts/stages/test-component-host.ps1 -Scenario Visibility -Mode Threaded -Backend Software -VisibilityOperationsApproved -TargetDir D:/poc-cef-target`。宿主CLI也必须显式`--visibility-operations-approved true`，不能借Exhaustion前台批准；初始呈现只被动观察、不请求前台。四阶段中stage0/2/3核整client与全VIEW raw/green，stage1只核原HWND实际最小化与Hidden/retained/计数静止，不伪称最小化窗口桌面图。Hidden所有观察错误永久Failed，成功采样才推进250ms跨度，恢复时冻结并导出最后成功source/recovery/Arc/popup事实。没有实际pre-popup时只证empty-after-hide，`popup_clear_transition_verified=false`。代码接线不等实机验收，仍必须保存实际Native原件；SourceRecovered只证明source，不能替代真实paint、完整桌面像素、green和关闭资源。Round30仅Threaded/Software在实际144DPI/150%取得一格原脚本/host成功：269143ab2a5e4d2d9def5337b134cfbb、一次最小化/还原、Hidden采样304ms/恢复前冻结564ms、新gen3seq2/ACK1/paint、三实际PNG和末green/Closed/资源清零。其他三格、110%/drag/两D3D耗尽及中文仍待，不能据此勾11.3。
 
 ## 有界文件拖入（真实 OLE Copy 与在途关闭已验证）
 
@@ -107,7 +107,7 @@ Round28用户单独批准仅非默认validation宿主使用公开GPUI最小化�
 
 `InputKind::{FileDragEnter,FileDragOver,FileDragLeave,FileDrop}`使用既有BrowserHandle/epoch与有界输入队列。先Enter、跨宿主实际调度回合Over，再Drop；未Enter/Over、重复Enter拒绝，Leave幂等。当前COPY-only，不复用文本/URL/网页向外OLE。Over“已调用”不是renderer已接受；宿主须给页面dragover机会。失焦/reset/关闭沿原输入清理发Leave，`InputSnapshot.file_drag_active/file_drag_phase`是最后确认的UI状态/阶段；inflight或native_execution_unconfirmed时不可据shadow猜执行，phase更不是page效果ACK。Runtime最后额外按当前DIP viewport拒明显越界，仍非原子widget活性保证。
 
-`scripts/test-component-file-drop.ps1 -Mode Integrated -Backend D3d11 -TargetDir D:/poc-cef-target`只运行显式一个windowless格，不入旧All、不请求前台；默认仍Threaded/Software。R53原ThreadedSoftware用自有20-byte真实文件验证DOM enter/dragover ACK、Drop文件bytes/digest/count及地址不变、Cancel和活动中Close，原结果不变；未导出原标题，且当时末次坐标门/late error合并/facade仅编译，不能回填为最终版通过。
+`scripts/stages/test-component-file-drop.ps1 -Mode Integrated -Backend D3d11 -TargetDir D:/poc-cef-target`只运行显式一个windowless格，不入旧All、不请求前台；默认仍Threaded/Software。R53原ThreadedSoftware用自有20-byte真实文件验证DOM enter/dragover ACK、Drop文件bytes/digest/count及地址不变、Cancel和活动中Close，原结果不变；未导出原标题，且当时末次坐标门/late error合并/facade仅编译，不能回填为最终版通过。
 
 R55仅执行三个原缺格：IntegratedSoftware、IntegratedD3d11、ThreadedD3d11。每格实际导出`drop:1:1:20:4115931851`、`leave:2`、`over:3`和逐次地址未变，script/host exit0，16/16tasks/Closed1/shutdown1/native_after0/待办0、关闭后drag/cleanup/unconfirmed false。两个Integrated实际UI=MAIN/pump282或200，Threaded UI不同/pump0；父核3×237资源、实际Cargo工件、owned file和分版源码。新格包含末次坐标门/late error合并与R54 Registry Arc保活修订；不重跑旧Software正例，不称同一最终源码四格矩阵。
 
@@ -218,7 +218,7 @@ Runtime新增私有`devtools.rs`：默认不配置，显式有界容量、每原
 
 ### 原生编辑菜单的撤销和重做
 
-`pwsh -File scripts/test-component.ps1 -Stage Native -HostKind Native -Mode All -Backend All -Scenario MenuEditHistory` 验证未改动的 CEF 编辑菜单。四组合从原 Browser 的 Frame 触发 110（Undo）和 111（Redo），分别核对启用状态、原请求终结和真实编辑事件。禁用项或旧请求的响应不进入 CEF 任务队列。它只向离屏 Browser 发送测试输入，不验证操作系统输入、默认 GPUI 菜单控件或剪贴板动作，不替代 12.2。
+`pwsh -File scripts/stages/test-component.ps1 -Stage Native -HostKind Native -Mode All -Backend All -Scenario MenuEditHistory` 验证未改动的 CEF 编辑菜单。四组合从原 Browser 的 Frame 触发 110（Undo）和 111（Redo），分别核对启用状态、原请求终结和真实编辑事件。禁用项或旧请求的响应不进入 CEF 任务队列。它只向离屏 Browser 发送测试输入，不验证操作系统输入、默认 GPUI 菜单控件或剪贴板动作，不替代 12.2。
 
 ### Round52 固定 CEF 编辑命令与当前实证边界
 
@@ -399,7 +399,7 @@ Runtime 私有 `menu_native` 现在用既有 contextual `MenuRequests` 持有独
 
 正常 close 在 native CloseBrowser 前取消；DrainRequests 也可唯一取出。意外 OnBeforeClose 若仍有未接管 callback，不猜 menu manager 活性，遗弃引用并保留永久故障屏障，不假成功退出；这不是异常 native 销毁完整实证或最终异常关闭能力。错误线程或未执行 MenuWork 的 Drop 同样只 fault/forget；没有隐式 CEF 析构、polling、重置计数或自动重配。pending 槽容量并非含替换/拒绝 in-flight 的原生引用总上限、native heap/RSS 硬限；遗弃故障的 barrier work 不可当成功排空。
 
-首个 producer 仅显式 test-support `MenuDeferred`：`pwsh -NoProfile -File scripts/test-component.ps1 -Stage Native -HostKind Native -Backend Software -Scenario MenuDeferred -Mode All -TargetDir D:/poc-cef-target`。默认 All 不增加 Menu/ MenuDeferred，默认 Runtime handler 仍 None。该 fixture 配置一次，容量1/32行/单label256/总label2048；启动后 enable 失败不重置配置，不提供自动重试/重配。lease owner 由窗口外宿主主线程保管，只投影 fixture metadata，不是真实 UIWindow/HWND；取消是清理，不用执行 permit 授权动作。
+首个 producer 仅显式 test-support `MenuDeferred`：`pwsh -NoProfile -File scripts/stages/test-component.ps1 -Stage Native -HostKind Native -Backend Software -Scenario MenuDeferred -Mode All -TargetDir D:/poc-cef-target`。默认 All 不增加 Menu/ MenuDeferred，默认 Runtime handler 仍 None。该 fixture 配置一次，容量1/32行/单label256/总label2048；启动后 enable 失败不重置配置，不提供自动重试/重配。lease owner 由窗口外宿主主线程保管，只投影 fixture metadata，不是真实 UIWindow/HWND；取消是清理，不用执行 permit 授权动作。
 
 实际 run `9f9afbbd4555443d85c22dcfcdc8b733` 两 mode/Software 新进程均 exit0：各3次 retained opening，前2经普通任务 Cancel，第三留到 shutdown；每次捕获后 pending=1，Cancel 内同步 dismissed 的 work=1，最终0。局部 lease 已 retired/drained 时 native callback 仍 pending=1，实证两种 drain 不等价。各11/11任务、1create/close、shutdown1、Appfalse、受审计 after0；不区分 shutdown 的 drain/close 两 hook 谁先取胜，也没有强制 native post 失败或异常 manager 销毁实证。
 
@@ -443,7 +443,7 @@ CEF label getter先分配userfree，不能把此实现说成限制CEF内部内�
 
 ### Round39非默认Native菜单回调夹具（非UI验收）
 
-`pwsh -NoProfile -File scripts/test-component.ps1 -Stage Native -HostKind Native -Backend Software -Scenario Menu -Mode All -TargetDir D:/poc-cef-target` 仅选两个独立进程；Menu不加入默认All场景，必须显式Native/Software，CLI也拒Menu+D3d11。默认Runtime构建仍无该handler，test-support构建只在显式probe输入后启用。不得把此入口作为普通SDK服务。
+`pwsh -NoProfile -File scripts/stages/test-component.ps1 -Stage Native -HostKind Native -Backend Software -Scenario Menu -Mode All -TargetDir D:/poc-cef-target` 仅选两个独立进程；Menu不加入默认All场景，必须显式Native/Software，CLI也拒Menu+D3d11。默认Runtime构建仍无该handler，test-support构建只在显式probe输入后启用。不得把此入口作为普通SDK服务。
 
 窗口外的CEF合成focus/move/right-down/up在CEF UI执行，不发送Win32/GPUI输入。原callback现场核完整BrowserId/native映射、原Frame valid/is_same，再调有界combined copier。模型共六根行、三child行：六个命令逐一核ID、标签及enabled/visible/checked/radio组，子菜单核标签/enabled/visible与child形状，separator只核类型/visible；owned子菜单不携带原生parent command ID，不声称核了26505；每次Cancel均在所有锁外，同步dismissed只作观察、不清当前请求。共两次已取消的独立打开，不证明未关菜单的连续右键替换、UI展开或不同位置。
 
@@ -572,13 +572,13 @@ ASCII安全前置事实来自真实focus点击后、每个KEY DOWN前的owner-th
 
 ### IME 环境诊断（非中文验收）
 
-`pwsh -NoProfile -File scripts/test-component-host.ps1 -Scenario ImeObserve -Mode All -Backend Software -InteractiveInputApproved -TargetDir D:/poc-cef-target` 是单独的 opt-in 诊断，不改原 Input 六阶段。每个新进程仅对两个已核实自有窗口各做一次 Down/Up 焦点点击；实际 draw、CEF 文本资格、原生输入退场与精确 pointer trace 确认后，由所属 UI 线程查询 HKL/HIMC/open/conversion。外部 driver 核 PID/HWND/thread/DPI/几何/实际前台及原子请求，未知事实不伪造。
+`pwsh -NoProfile -File scripts/stages/test-component-host.ps1 -Scenario ImeObserve -Mode All -Backend Software -InteractiveInputApproved -TargetDir D:/poc-cef-target` 是单独的 opt-in 诊断，不改原 Input 六阶段。每个新进程仅对两个已核实自有窗口各做一次 Down/Up 焦点点击；实际 draw、CEF 文本资格、原生输入退场与精确 pointer trace 确认后，由所属 UI 线程查询 HKL/HIMC/open/conversion。外部 driver 核 PID/HWND/thread/DPI/几何/实际前台及原子请求，未知事实不伪造。
 
 成功仅表示 `ime-environment-only` 事实采集与正常退场，不要求未知/不满足的中文模式也“通过输入”；`task_11_2_accepted` 和 `native_chinese_verified` 恒为 false。无 keyboard/Unicode SendInput、fake WM、CEF 直灌文本、自动切换 IME/布局、CreateCaret 或前台策略绕过；首个 case 安全门失败即停后续进程/输入。模式可用事实也不代表候选窗采纳或未来仍可用。原 ASCII driver 的文件/像素/marker/FIFO 断言保持原样。
 
 ## Resize 几何切片（11.3未验收）
 
-`pwsh -NoProfile -File scripts/test-component-host.ps1 -Scenario Resize -Mode Threaded -Backend Software -InteractiveInputApproved -TargetDir D:/poc-cef-target` 是独立的、有限窗口操作验证入口。宿主通过公开 `Window::resize` 和自身布局改变五个实际目标（320×240→16×12→500×300→64×48→320×240 DIP），最后显式释放View并在同一窗口绘制绿色；不直接送CEF viewport，不发送鼠标/键盘、伪造DPI或改显示配置。固定Windows resize实现可能普通激活自有窗口，因此本切片不声称失焦或非激活行为。
+`pwsh -NoProfile -File scripts/stages/test-component-host.ps1 -Scenario Resize -Mode Threaded -Backend Software -InteractiveInputApproved -TargetDir D:/poc-cef-target` 是独立的、有限窗口操作验证入口。宿主通过公开 `Window::resize` 和自身布局改变五个实际目标（320×240→16×12→500×300→64×48→320×240 DIP），最后显式释放View并在同一窗口绘制绿色；不直接送CEF viewport，不发送鼠标/键盘、伪造DPI或改显示配置。固定Windows resize实现可能普通激活自有窗口，因此本切片不声称失焦或非激活行为。
 
 每阶段PID ready/release与同一HWND/owner thread/Browser链绑定，公开FrameSource与实际绘制generation/sequence/大小须匹配。外部driver独立读取实际DPI与client尺寸，对非均匀静态图案的整个VIEW做真实桌面RGB与BGRA预期值零容差比较；raw不是截图来源，也不从被检绘制宽度反推scale。末阶段须实际清空/图像平衡/Weak退场与绿色宿主，再沿原shutdown/helper门。
 
@@ -586,7 +586,7 @@ ASCII安全前置事实来自真实focus点击后、每个KEY DOWN前的owner-th
 
 ## 真实失焦动画切片（11.3未验收）
 
-`pwsh -NoProfile -File scripts/test-component-host.ps1 -Scenario Unfocused -Mode Threaded -Backend Software -InteractiveInputApproved -TargetDir D:/poc-cef-target` 使用两个所属窗口和一个Browser。初始A实际前台并完成静态截图后，仅由当前owner普通请求B一次；A必须实际inactive但GPUI/source仍visible。不会调用activate_window、发送输入、查询/切换IME、伪造激活消息或改前台策略。
+`pwsh -NoProfile -File scripts/stages/test-component-host.ps1 -Scenario Unfocused -Mode Threaded -Backend Software -InteractiveInputApproved -TargetDir D:/poc-cef-target` 使用两个所属窗口和一个Browser。初始A实际前台并完成静态截图后，仅由当前owner普通请求B一次；A必须实际inactive但GPUI/source仍visible。不会调用activate_window、发送输入、查询/切换IME、伪造激活消息或改前台策略。
 
 固定可信网页有限改变色块并自停；保存至少三份真正source/paint匹配的完整BGRA与计数，采样相隔至少500ms、内容和序号变化，随后另取停止动画后的真实桌面全VIEW图和释放后的绿色图。外部driver独立核原PID/HWND/thread/DPI/前台/双窗口集合，并复算采样文件摘要；动态source样本不是逐帧原子桌面截图，document tick不是CEF原生帧事务ID。
 
@@ -597,7 +597,7 @@ ASCII安全前置事实来自真实focus点击后、每个KEY DOWN前的owner-th
 `validation/component-host` 是独立workspace，仅直接依赖公开component及同版GPUI/platform，不导入PoC私有模块，也不直接依赖core/runtime/CEF/image/serde。
 
 ```powershell
-pwsh -NoProfile -ExecutionPolicy Bypass -File scripts/test-component-host.ps1 `
+pwsh -NoProfile -ExecutionPolicy Bypass -File scripts/stages/test-component-host.ps1 `
   -Mode All -Backend All -TargetDir D:/poc-cef-target -TimeoutSeconds 120
 ```
 
@@ -621,7 +621,7 @@ pwsh -NoProfile -ExecutionPolicy Bypass -File scripts/test-component-host.ps1 `
 ## 10.2 专用真实 Dispatch 结果
 
 ```powershell
-pwsh -NoProfile -File scripts/test-component-host.ps1 -Scenario Dispatch `
+pwsh -NoProfile -File scripts/stages/test-component-host.ps1 -Scenario Dispatch `
   -Mode All -Backend All -TargetDir D:/poc-cef-target -TimeoutSeconds 120
 ```
 
@@ -651,7 +651,7 @@ pwsh -NoProfile -File scripts/test-component-host.ps1 -Scenario Dispatch `
 用户批准只前置完整 LEFT-click 子集，**11.1 不提前完成**。`ports::MouseModifiers` 与 `MouseClick { x, y, modifiers, click_count: NonZeroU8 }` 是 owned DIP 命令；组件在 GPUI 命中/Bubble down 记录候选，匹配的同窗有效 up 才提交一个 `BrowserCommand::MouseClick`。外侧/失焦/布局或 modifier 改变取消，窗口级弱监听不在覆盖控件下面建立候选；沿 Session 单槽有界接纳，在 CEF UI 一次执行 focus/move/down/up。没有向宿主强占重绘焦点，没有实现按住/拖选、滚轮、键盘、中文IME或完整输入背压/捕获矩阵。
 
 ```powershell
-pwsh -NoProfile -File scripts/test-component-host.ps1 -Scenario Popup `
+pwsh -NoProfile -File scripts/stages/test-component-host.ps1 -Scenario Popup `
   -Mode All -Backend All -InteractiveInputApproved `
   -TargetDir D:/poc-cef-target -TimeoutSeconds 120
 ```
